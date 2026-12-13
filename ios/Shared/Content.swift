@@ -38,6 +38,16 @@ struct Content {
         }
     }
 
+    /// Which list of lines fits this point of the wait.
+    func stage(_ fraction: Double) -> String {
+        switch fraction {
+        case ..<0.35: return "early"
+        case ..<0.7: return "midway"
+        case ..<0.92: return "near"
+        default: return "final"
+        }
+    }
+
     /// A line for this moment, never the same one twice in a row.
     func line(_ moment: String, _ customId: String?, previous: String? = nil) -> String {
         let pool = lines[moment] ?? [:]

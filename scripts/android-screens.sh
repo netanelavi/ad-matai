@@ -5,16 +5,49 @@ mkdir -p screens
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant app.admatai android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
-for screen in chooser home running released; do
+for screen in chooser settings home running near released; do
   adb shell am force-stop app.admatai
   adb shell am start -W -n app.admatai/.MainActivity --es demo "$screen"
   sleep 6
   adb exec-out screencap -p > "screens/android-$screen.png"
 done
-adb shell cmd statusbar expand-notifications
-adb shell am start -W -n app.admatai/.MainActivity --es demo running
-adb shell cmd statusbar expand-notifications
-sleep 3
-adb exec-out screencap -p > screens/android-notification.png
+
+# The widget on the real home screen: pin it, tap it, watch it count.
+tap() { # tap the first element whose text matches the pattern
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  local xy
+  xy=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -iE "text=\"($1)" | head -1 |
+    sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
+    awk '{ print int(($1+$3)/2), int(($2+$4)/2) }')
+  [ -n "$xy" ] && adb shell input tap $xy
+}
+adb shell am force-stop app.admatai
+adb shell am start -W -n app.admatai/.MainActivity --es demo pin
+sleep 5
+adb exec-out screencap -p > screens/android-widget-add.png
+if tap "add automatically|add to home|add$"; then
+  adb shell input keyevent KEYCODE_HOME
+  sleep 6
+  adb exec-out screencap -p > screens/android-widget-idle.png
+  adb shell dumpsys appwidget | grep -A3 "app.admatai" > screens/widget.txt || true
+  # A widget tap is a root click: find the widget by its bounds in the launcher and tap its center.
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  xy=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'resource-id="app.admatai:id/scene"' | head -1 |
+    sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
+    awk '{ print int(($1+$3)/2), int(($2+$4)/2) }')
+  if [ -n "$xy" ]; then
+    adb shell input tap $xy
+    sleep 1.5
+    adb exec-out screencap -p > screens/android-widget-popup.png
+    sleep 6
+    adb exec-out screencap -p > screens/android-widget-running.png
+    adb shell cmd statusbar expand-notifications
+    sleep 2
+    adb exec-out screencap -p > screens/android-notification.png
+    adb shell cmd statusbar collapse
+  fi
+else
+  echo "Could not find the launcher's add button" >&2
+fi
 adb logcat -d -b crash > screens/crash.txt
 if grep -q "app.admatai" screens/crash.txt; then cat screens/crash.txt; exit 1; fi

@@ -39,6 +39,7 @@ struct AdMataiApp: App {
         state.startLine = Content.shared.line("start", "ashkenazi")
         switch screen {
         case "running": state.start = now.addingTimeInterval(-3600)
+        case "near": state.start = now.addingTimeInterval(-2.5 * 3600)
         case "released": state.start = now.addingTimeInterval(-3 * 3600 - 60)
         default: state.start = Date(timeIntervalSince1970: 0)
         }

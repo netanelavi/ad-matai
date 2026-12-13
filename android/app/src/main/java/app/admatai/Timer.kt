@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -75,6 +76,7 @@ object Timer {
         store.end = now + store.minutes(custom) * 60_000L
         store.startLine = content.line("start", custom.id, store.startLine)
         notifications(context).cancel(ID_DONE)
+        Toast.makeText(context, store.startLine, Toast.LENGTH_LONG).show()
         restore(context)
     }
 

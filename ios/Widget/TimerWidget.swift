@@ -36,7 +36,7 @@ struct Provider: TimelineProvider {
         switch state.phase(at: date) {
         case .idle: line = ""
         case .running:
-            line = state.fraction(at: date) < 0.5 ? state.startLine : content.line("midway", state.customId)
+            line = content.line(content.stage(state.fraction(at: date)), state.customId)
         case .released: line = content.line("released", state.customId)
         }
         return Entry(date: date, state: state, line: line)

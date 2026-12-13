@@ -1,5 +1,6 @@
 package app.admatai
 
+import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -24,6 +25,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +38,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -94,7 +96,7 @@ private class Look(context: Context) {
 fun App(version: Int) {
     val context = LocalContext.current
     var changes by remember { mutableIntStateOf(0) }
-    var settings by remember { mutableStateOf(false) }
+    var settings by remember(version) { mutableStateOf(opensSettings(context)) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val look = remember(changes) { Look(context) }
     LaunchedEffect(Unit) {
@@ -105,40 +107,41 @@ fun App(version: Int) {
     }
     val store = look.store
     // Reading version and changes here makes the screen recompose after a change or a resume.
-    val screen = if (version + changes >= 0 && store.customId == null) "chooser"
-    else store.phase(maxOf(now, System.currentTimeMillis())).name
+    val firstRun = version + changes >= 0 && store.customId == null
+    val phase = store.phase(maxOf(now, System.currentTimeMillis()))
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(Modifier.fillMaxSize().background(look.background)) {
-            AnimatedContent(
-                targetState = screen,
-                transitionSpec = {
-                    (fadeIn(tween(350)) + scaleIn(tween(350), initialScale = 0.9f)) togetherWith
-                        (fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 1.1f))
-                },
-                label = "screen",
-            ) { target ->
-                when (target) {
-                    "chooser" -> Chooser(look) { look.store.customId = it; TimerWidget.updateAll(context); changes++ }
-                    Phase.RUNNING.name -> Running(look, now) { Timer.cancel(context); changes++ }
-                    Phase.RELEASED.name -> Released(look) { Timer.cancel(context); changes++ }
-                    else -> Home(look) { Timer.start(context); changes++ }
+            if (firstRun || settings) {
+                if (!firstRun) BackHandler { settings = false }
+                Settings(look, firstRun, onClose = { settings = false }) { changes++ }
+            } else {
+                AnimatedContent(
+                    targetState = phase,
+                    transitionSpec = {
+                        (fadeIn(tween(350)) + scaleIn(tween(350), initialScale = 0.9f)) togetherWith
+                            (fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 1.1f))
+                    },
+                    label = "main",
+                ) { target ->
+                    when (target) {
+                        Phase.IDLE -> Home(look) { Timer.start(context); changes++ }
+                        Phase.RUNNING -> Running(look, now) { Timer.cancel(context); changes++ }
+                        Phase.RELEASED -> Released(look) { Timer.cancel(context); changes++ }
+                    }
                 }
-            }
-            if (screen != "chooser") {
                 Label(
                     look, "⚙️", 26,
                     Modifier.safeDrawingPadding().align(Alignment.TopEnd)
                         .clickable { settings = true }.padding(18.dp),
                 )
             }
-            if (settings) {
-                BackHandler { settings = false }
-                Settings(look, onClose = { settings = false }) { changes++ }
-            }
         }
     }
 }
+
+private fun opensSettings(context: Context) =
+    (context as? Activity)?.intent?.getStringExtra("demo") == "settings"
 
 @Composable
 private fun Label(
@@ -214,29 +217,6 @@ private fun Spread(content: @Composable () -> Unit) = Column(
 ) { content() }
 
 @Composable
-private fun Chooser(look: Look, onPick: (String) -> Unit) = Screen {
-    Spread {
-        Label(look, look.content.text("who"), 30)
-        look.content.customs.forEachIndexed { index, custom ->
-            val fill = listOf(look.meat, look.dairy, look.surface)[index % 3]
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(look.theme.corner.dp)).background(fill)
-                    .border(3.dp, look.ink, RoundedCornerShape(look.theme.corner.dp))
-                    .clickable { onPick(custom.id) }.padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Mascot(look, 52, custom.id)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Label(look, custom.name, 30)
-                    Label(look, look.content.durationLabel(look.store.minutes(custom)), 16, color = look.inkSoft)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun Home(look: Look, onStart: () -> Unit) = Screen {
     Liquid(look, 0f, Modifier.fillMaxSize())
     Spread {
@@ -261,7 +241,8 @@ private fun Running(look: Look, now: Long, onCancel: () -> Unit) = Screen {
     val store = look.store
     var line by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
-    val halfway = remember { look.content.line("midway", store.customId) }
+    val stage = look.content.stage(store.fraction(now))
+    val stageLine = remember(stage) { look.content.line(stage, store.customId) }
     val left = ((store.end - now) / 1000).coerceAtLeast(0)
     Spread {
         Label(look, look.content.text("running"), 30)
@@ -278,7 +259,7 @@ private fun Running(look: Look, now: Long, onCancel: () -> Unit) = Screen {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Mascot(look, 50)
             Spacer(Modifier.width(12.dp))
-            val said = line ?: if (store.fraction(now) < 0.5f) store.startLine else halfway
+            val said = line ?: if (store.fraction(now) < 0.05f) store.startLine else stageLine
             AnimatedContent(
                 targetState = said,
                 transitionSpec = { scaleIn(spring(Spring.DampingRatioMediumBouncy)) togetherWith fadeOut() },
@@ -327,7 +308,7 @@ private fun Confetti(look: Look) {
 }
 
 @Composable
-private fun Settings(look: Look, onClose: () -> Unit, onChange: () -> Unit) {
+private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChange: () -> Unit) {
     val context = LocalContext.current
     val store = look.store
     val content = look.content
@@ -339,46 +320,60 @@ private fun Settings(look: Look, onClose: () -> Unit, onChange: () -> Unit) {
             onChange()
         }
     }
-    val current = content.custom(store.customId) ?: return
-    Box(Modifier.fillMaxSize().background(look.background.copy(alpha = 0.6f)).clickable(onClick = onClose)) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = look.theme.corner.dp, topEnd = look.theme.corner.dp))
-                .background(look.surface).clickable(enabled = false) {}.safeDrawingPadding().padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    val current = content.custom(store.customId)
+    Column(
+        Modifier.safeDrawingPadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Label(look, content.text(if (firstRun) "who" else "settings"), 30)
+        content.customs.forEachIndexed { index, custom ->
+            val fill = listOf(look.meat, look.dairy, look.surface)[index % 3]
+            val chosen = custom.id == store.customId
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(look.theme.corner.dp)).background(fill)
+                    .border(if (chosen) 6.dp else 2.dp, if (chosen) look.accent else look.ink,
+                        RoundedCornerShape(look.theme.corner.dp))
+                    .clickable {
+                        store.customId = custom.id
+                        TimerWidget.updateAll(context)
+                        onChange()
+                    }
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Mascot(look, 46, custom.id)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Label(look, custom.name, 28)
+                    Label(look, content.durationLabel(store.minutes(custom)), 15, color = look.inkSoft)
+                }
+            }
+        }
+        if (firstRun || current == null) return@Column
+        Label(look, content.text("wait"), 16, color = look.inkSoft)
+        Choices(
+            look,
+            content.durations.map { content.durationLabel(it) },
+            content.durations.indexOf(store.minutes(current)),
         ) {
-            Label(look, content.text("settings"), 26)
-            Spacer(Modifier.height(16.dp))
-            Label(look, content.text("custom"), 16, color = look.inkSoft)
-            Choices(look, content.customs.map { it.name }, content.customs.indexOf(current)) {
-                store.customId = content.customs[it].id
+            val minutes = content.durations[it]
+            if (minutes == 360 && store.minutes(current) != 360) note = content.line("switchedToSix", current.id)
+            store.setMinutes(current, minutes)
+            onChange()
+        }
+        Squishy(look, content.text("font"), look.surface, look.ink, 17) { picker.launch(arrayOf("*/*")) }
+        Label(
+            look, content.text("fontReset"), 15,
+            Modifier.clickable {
+                Theme.userFont(context).delete()
                 TimerWidget.updateAll(context)
                 onChange()
-            }
-            Label(look, content.text("wait"), 16, color = look.inkSoft)
-            Choices(
-                look,
-                content.durations.map { content.durationLabel(it) },
-                content.durations.indexOf(store.minutes(current)),
-            ) {
-                val minutes = content.durations[it]
-                if (minutes == 360 && store.minutes(current) != 360) note = content.line("switchedToSix", current.id)
-                store.setMinutes(current, minutes)
-                onChange()
-            }
-            Squishy(look, content.text("font"), look.accent, look.onAccent, 17) { picker.launch(arrayOf("*/*")) }
-            Label(
-                look, content.text("fontReset"), 15,
-                Modifier.clickable {
-                    Theme.userFont(context).delete()
-                    TimerWidget.updateAll(context)
-                    onChange()
-                }.padding(10.dp),
-                look.inkSoft,
-            )
-            if (note.isNotEmpty()) Label(look, note, 17, Modifier.padding(8.dp), look.accent)
-            Squishy(look, content.text("close"), look.background, look.ink, 17, onClose)
-        }
+            }.padding(6.dp),
+            look.inkSoft,
+        )
+        if (note.isNotEmpty()) Label(look, note, 17, color = look.accent)
+        Squishy(look, content.text("close"), look.accent, look.onAccent, 20, onClose)
     }
 }
 

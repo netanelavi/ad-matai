@@ -43,7 +43,7 @@ jobs:
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" sim/Build/Products/Debug-iphonesimulator/AdMatai.app
           mkdir screens
-          for screen in chooser home running released; do
+          for screen in chooser settings home running near released; do
             xcrun simctl terminate "$DEVICE" app.admatai || true
             xcrun simctl launch "$DEVICE" app.admatai -demo $screen
             sleep 8

@@ -88,6 +88,7 @@ enum TimerControl {
         state.startLine = content.line("start", custom.id, previous: state.startLine)
         state.save()
         await scheduleAlert(state)
+        await popUp(state.startLine)
         await showActivity(state)
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -100,6 +101,14 @@ enum TimerControl {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [doneId])
         await endActivities()
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// The line that pops up as a banner when the wait begins, also from the widget.
+    private static func popUp(_ line: String) async {
+        let banner = UNMutableNotificationContent()
+        banner.title = line
+        try? await UNUserNotificationCenter.current()
+            .add(UNNotificationRequest(identifier: "start", content: banner, trigger: nil))
     }
 
     private static func scheduleAlert(_ state: TimerState) async {

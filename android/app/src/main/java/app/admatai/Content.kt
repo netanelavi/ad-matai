@@ -23,6 +23,14 @@ class Content private constructor(
         else -> text("hours6")
     }
 
+    /** Which list of lines fits this point of the wait. */
+    fun stage(fraction: Float): String = when {
+        fraction < 0.35f -> "early"
+        fraction < 0.7f -> "midway"
+        fraction < 0.92f -> "near"
+        else -> "final"
+    }
+
     /** A line for this moment, never the same one twice in a row. */
     fun line(moment: String, customId: String?, previous: String? = null): String {
         val pool = lines.optJSONObject(moment) ?: return ""

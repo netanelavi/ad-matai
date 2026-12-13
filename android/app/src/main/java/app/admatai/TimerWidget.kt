@@ -169,8 +169,7 @@ class TimerWidget : AppWidgetProvider() {
                 Phase.RUNNING -> {
                     write(theme.mascot(store.customId) + " " + content.text("running"), h * 0.22f, 13f)
                     write(content.text("until") + " " + Timer.clock(store.end), h * 0.79f, 13f)
-                    val line = if (store.fraction() < 0.5f) store.startLine
-                    else content.line("midway", store.customId)
+                    val line = content.line(content.stage(store.fraction()), store.customId)
                     write(line, h * 0.92f, 11f)
                 }
                 Phase.RELEASED -> {

@@ -1,6 +1,8 @@
 package app.admatai
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -34,19 +36,25 @@ class MainActivity : ComponentActivity() {
         version++
     }
 
-    /** `--es demo home|running|released|chooser` puts the app on one screen, for CI screenshots. */
+    /** `--es demo <screen>` puts the app on one screen, for CI screenshots. */
     private fun applyDemo(intent: Intent) {
         val demo = intent.getStringExtra("demo") ?: return
         val store = Store(this)
         val now = System.currentTimeMillis()
         val hour = 60 * 60_000L
+        if (demo == "pin") {
+            AppWidgetManager.getInstance(this)
+                .requestPinAppWidget(ComponentName(this, TimerWidget::class.java), null, null)
+        }
         store.customId = if (demo == "chooser") null else "ashkenazi"
         store.startLine = Content.get(this).line("start", "ashkenazi")
         store.start = when (demo) {
             "running" -> now - hour
+            "near" -> now - hour * 5 / 2
             "released" -> now - 3 * hour - 60_000
             else -> 0L
         }
         store.end = if (store.start == 0L) 0L else store.start + 3 * hour
+        Timer.restore(this)
     }
 }

@@ -8,16 +8,18 @@ private let content = Content.shared
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var state = TimerState.load()
-    @State private var settings = false
+    @State private var settings = UserDefaults.standard.string(forKey: "demo") == "settings"
     @State private var fontVersion = 0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
             ZStack(alignment: .topTrailing) {
                 theme.background.ignoresSafeArea()
-                screen(at: max(timeline.date, Date()))
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
-                if state.customId != nil {
+                if state.customId == nil || settings {
+                    SettingsView(state: $state, onClose: { settings = false }, onFontChange: { fontVersion += 1 })
+                } else {
+                    main(at: max(timeline.date, Date()))
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
                     Button { settings = true } label: { Text("⚙️").font(.title) }.padding(18)
                 }
             }
@@ -25,11 +27,6 @@ struct RootView: View {
         }
         .id(fontVersion)
         .foregroundStyle(theme.ink)
-        .sheet(isPresented: $settings) {
-            SettingsView(state: $state, onFontChange: { fontVersion += 1 })
-                .environment(\.layoutDirection, .rightToLeft)
-                .presentationDetents([.medium, .large])
-        }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             state = TimerState.load()
@@ -37,19 +34,11 @@ struct RootView: View {
         }
     }
 
-    @ViewBuilder private func screen(at now: Date) -> some View {
-        if state.customId == nil {
-            ChooserView { id in
-                state.customId = id
-                state.save()
-                WidgetCenter.shared.reloadAllTimelines()
-            }
-        } else {
-            switch state.phase(at: now) {
-            case .idle: HomeView(customId: state.customId) { run(TimerControl.start) }
-            case .running: RunningView(state: state, now: now) { run(TimerControl.cancel) }
-            case .released: ReleasedView(customId: state.customId) { run(TimerControl.cancel) }
-            }
+    @ViewBuilder private func main(at now: Date) -> some View {
+        switch state.phase(at: now) {
+        case .idle: HomeView(customId: state.customId) { run(TimerControl.start) }
+        case .running: RunningView(state: state, now: now) { run(TimerControl.cancel) }
+        case .released: ReleasedView(customId: state.customId) { run(TimerControl.cancel) }
         }
     }
 
@@ -114,37 +103,6 @@ private struct PillLabel: View {
     }
 }
 
-private struct ChooserView: View {
-    let onPick: (String) -> Void
-
-    var body: some View {
-        VStack(spacing: 24) {
-            Text(content.text("who")).font(theme.face(30))
-            ForEach(Array(content.customs.enumerated()), id: \.element.id) { index, custom in
-                Button { onPick(custom.id) } label: {
-                    HStack {
-                        Mascot(customId: custom.id, size: 56)
-                        Spacer()
-                        VStack {
-                            Text(custom.name).font(theme.face(32))
-                            Text(content.durationLabel(TimerState.minutes(custom)))
-                                .font(theme.face(16)).foregroundStyle(theme.inkSoft)
-                        }
-                        Spacer()
-                    }
-                    .padding(20)
-                    .background([theme.meat, theme.dairy, theme.surface][index % 3],
-                                in: RoundedRectangle(cornerRadius: theme.corner))
-                    .overlay(RoundedRectangle(cornerRadius: theme.corner).stroke(theme.ink, lineWidth: 3))
-                }
-                .buttonStyle(Squishy())
-            }
-        }
-        .padding(24)
-        .frame(maxHeight: .infinity)
-    }
-}
-
 private struct HomeView: View {
     let customId: String?
     let onStart: () -> Void
@@ -184,12 +142,13 @@ private struct RunningView: View {
     let now: Date
     let onCancel: () -> Void
     @State private var said: String?
-    @State private var halfway = ""
+    @State private var stageLine = ""
     @State private var confirm = false
 
     var body: some View {
         let left = max(Int(state.end.timeIntervalSince(now)), 0)
-        let line = said ?? (state.fraction(at: now) < 0.5 ? state.startLine : halfway)
+        let stage = content.stage(state.fraction(at: now))
+        let line = said ?? (state.fraction(at: now) < 0.05 ? state.startLine : stageLine)
         VStack(spacing: 18) {
             Text(content.text("running")).font(theme.face(30))
             ZStack {
@@ -227,7 +186,7 @@ private struct RunningView: View {
         }
         .padding(24)
         .frame(maxHeight: .infinity)
-        .onAppear { halfway = content.line("midway", state.customId) }
+        .onChange(of: stage, initial: true) { _, new in stageLine = content.line(new, state.customId) }
     }
 }
 
@@ -274,53 +233,82 @@ private struct Confetti: View {
 
 private struct SettingsView: View {
     @Binding var state: TimerState
+    let onClose: () -> Void
     let onFontChange: () -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var picking = false
     @State private var note = ""
     @State private var version = 0
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text(content.text("settings")).font(theme.face(26))
-            Text(content.text("custom")).font(theme.face(16)).foregroundStyle(theme.inkSoft)
-            choices(content.customs.map { $0.name }, content.customs.firstIndex { $0.id == state.customId }) { i in
-                state.customId = content.customs[i].id
-                state.save()
-                WidgetCenter.shared.reloadAllTimelines()
-            }
-            if let custom = content.custom(state.customId) {
-                Text(content.text("wait")).font(theme.face(16)).foregroundStyle(theme.inkSoft)
-                choices(content.durations.map { content.durationLabel($0) },
-                        content.durations.firstIndex(of: TimerState.minutes(custom))) { i in
-                    let minutes = content.durations[i]
-                    if minutes == 360 && TimerState.minutes(custom) != 360 {
-                        note = content.line("switchedToSix", custom.id)
+        let firstRun = state.customId == nil
+        ScrollView {
+            VStack(spacing: 14) {
+                Text(content.text(firstRun ? "who" : "settings")).font(theme.face(30))
+                ForEach(Array(content.customs.enumerated()), id: \.element.id) { index, custom in
+                    card(custom, [theme.meat, theme.dairy, theme.surface][index % 3])
+                }
+                if !firstRun, let custom = content.custom(state.customId) {
+                    Text(content.text("wait")).font(theme.face(16)).foregroundStyle(theme.inkSoft)
+                    choices(content.durations.map { content.durationLabel($0) },
+                            content.durations.firstIndex(of: TimerState.minutes(custom))) { i in
+                        let minutes = content.durations[i]
+                        if minutes == 360 && TimerState.minutes(custom) != 360 {
+                            note = content.line("switchedToSix", custom.id)
+                        }
+                        TimerState.setMinutes(minutes, custom)
+                        version += 1
                     }
-                    TimerState.setMinutes(minutes, custom)
-                    version += 1
+                    Button { picking = true } label: {
+                        Text(content.text("font")).font(theme.face(17))
+                            .padding(.horizontal, 20).padding(.vertical, 12)
+                            .background(theme.surface, in: Capsule())
+                    }
+                    .buttonStyle(Squishy())
+                    Button(content.text("fontReset")) {
+                        try? FileManager.default.removeItem(at: Theme.userFontURL)
+                        fontChanged()
+                    }
+                    .font(theme.face(15)).foregroundStyle(theme.inkSoft)
+                    if !note.isEmpty { Text(note).font(theme.face(17)).foregroundStyle(theme.accent) }
+                    Button(action: onClose) { PillLabel(text: content.text("close")) }.buttonStyle(Squishy())
                 }
             }
-            Button { picking = true } label: { PillLabel(text: content.text("font"), size: 17) }
-                .buttonStyle(Squishy())
-            Button(content.text("fontReset")) {
-                try? FileManager.default.removeItem(at: Theme.userFontURL)
-                fontChanged()
-            }
-            .font(theme.face(15)).foregroundStyle(theme.inkSoft)
-            if !note.isEmpty { Text(note).font(theme.face(17)).foregroundStyle(theme.accent) }
-            Button(content.text("close")) { dismiss() }.font(theme.face(17))
+            .id(version)
+            .padding(20)
+            .frame(maxWidth: .infinity)
         }
-        .id(version)
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.surface)
         .foregroundStyle(theme.ink)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.font]) { result in
             guard case .success(let url) = result else { return }
             note = importFont(url) ? "" : content.text("fontError")
             fontChanged()
         }
+    }
+
+    private func card(_ custom: Custom, _ fill: Color) -> some View {
+        let chosen = custom.id == state.customId
+        return Button {
+            state.customId = custom.id
+            state.save()
+            WidgetCenter.shared.reloadAllTimelines()
+        } label: {
+            HStack {
+                Mascot(customId: custom.id, size: 46)
+                Spacer()
+                VStack {
+                    Text(custom.name).font(theme.face(28))
+                    Text(content.durationLabel(TimerState.minutes(custom)))
+                        .font(theme.face(15)).foregroundStyle(theme.inkSoft)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+            .background(fill, in: RoundedRectangle(cornerRadius: theme.corner))
+            .overlay(RoundedRectangle(cornerRadius: theme.corner)
+                .stroke(chosen ? theme.accent : theme.ink, lineWidth: chosen ? 6 : 2))
+        }
+        .buttonStyle(Squishy())
     }
 
     private func choices(_ names: [String], _ selected: Int?, _ pick: @escaping (Int) -> Void) -> some View {
