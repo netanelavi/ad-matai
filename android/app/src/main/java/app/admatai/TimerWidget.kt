@@ -253,10 +253,14 @@ class TimerWidget : AppWidgetProvider() {
             p.style=Paint.Style.FILL
             p.alpha=255
             val running = phase == Phase.RUNNING
-            val art = if (!running) "milk" else "schnitzel"
-            val sprite = context.assets.open("tablecloth/$art.png").use { BitmapFactory.decodeStream(it) }
-            val rect = if (running) RectF(69f,17f,131f,79f) else RectF(57f,13f,143f,99f)
-            canvas.drawBitmap(sprite,null,rect,p)
+            val pair = if(running) (store.fraction()*4).toInt().coerceIn(0,3) else 0
+            val sprite=context.assets.open("tablecloth/pair$pair.png").use { BitmapFactory.decodeStream(it) }
+            fun character(frame:Int, rect:RectF) {
+                val src=android.graphics.Rect(256*frame,0,256*(frame+1),256)
+                canvas.drawBitmap(sprite,src,rect,p)
+            }
+            character(if(running) 3 else 1, if(running) RectF(105f,36f,146f,77f) else RectF(110f,42f,162f,94f))
+            character(if(running) 0 else 2, if(running) RectF(49f,17f,111f,79f) else RectF(35f,17f,116f,98f))
             p.typeface=theme.typeface(context)
             p.textAlign=Paint.Align.CENTER
             fun caption(s:String, cy:Float, maxWidth:Float, font:Float) {

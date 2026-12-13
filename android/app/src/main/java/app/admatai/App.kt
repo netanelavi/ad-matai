@@ -348,9 +348,16 @@ private fun Disco(look: Look, now: Long, phase: Phase, action: () -> Unit) {
     var confirm by remember(phase) { mutableStateOf(false) }
     var joke by remember(phase) { mutableStateOf<String?>(null) }
     LaunchedEffect(joke,confirm) { delay(3800); joke=null; confirm=false }
-    val art = remember(running) {
-        val name = if(!running) "milk" else "schnitzel"
-        context.assets.open("tablecloth/$name.png").use { android.graphics.BitmapFactory.decodeStream(it).asImageBitmap() }
+    var pair by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pair) {
+        delay(16000)
+        pair = (pair+1)%4
+    }
+    val duos = remember {
+        List(4) { row ->
+            val sheet=context.assets.open("tablecloth/pair$row.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+            List(4) { i -> android.graphics.Bitmap.createBitmap(sheet,256*i,0,256,256).asImageBitmap() }
+        }
     }
     val wobble = loop(2.8f)*6.283185f
     val pop = remember { Animatable(.6f) }
@@ -388,8 +395,21 @@ private fun Disco(look: Look, now: Long, phase: Phase, action: () -> Unit) {
                     drawArc(look.ink,212f+sin(wobble)*6,31f,false,topLeft=center-Offset(r*.76f,r*.76f),
                         size=androidx.compose.ui.geometry.Size(r*1.52f,r*1.52f),style=Stroke(r*.024f,cap=StrokeCap.Round))
                 }
-                Image(art,null,Modifier.size(d*.49f).offset(y=d*(-.146f+.017f*sin(wobble*2)))
-                    .scale(pop.value).rotate(7*sin(wobble)).clickable { look.fx.play("pop"); joke=look.content.line(if(running) "ask" else "poke",store.customId,joke) })
+                AnimatedContent(targetState=pair to running,transitionSpec={
+                    (scaleIn(spring(.48f,235f),initialScale=.55f)+fadeIn(tween(220))) togetherWith
+                    (scaleOut(tween(160),targetScale=.6f)+fadeOut(tween(120)))
+                },label="duel") { (row,meat) ->
+                    Box(Modifier.size(d*.71f,d*.50f).offset(y=-d*.124f).scale(pop.value).clickable {
+                        look.fx.play("pop")
+                        pair=(pair+1)%4
+                        joke=look.content.line("duel$pair",if(running) "meat" else "dairy",joke)
+                    },contentAlignment=Alignment.Center) {
+                        Image(duos[row][if(meat) 3 else 1],null,Modifier.size(d*.285f)
+                            .offset(x=-d*.202f,y=d*(.054f+.008f*sin(wobble))).rotate(-6f+3f*sin(wobble)))
+                        Image(duos[row][if(meat) 0 else 2],null,Modifier.size(d*.403f)
+                            .offset(x=d*.116f,y=d*(-.005f-.04f*abs(sin(wobble*2)))).rotate(8*sin(wobble*2)))
+                    }
+                }
                 Label(look,when { running -> time; done -> look.content.text("releasedTitle"); else -> look.content.text("releasedTitle") },
                     (d.value*(if(running) .134f else .105f)/LocalDensity.current.fontScale).toInt(),Modifier.offset(y=d*.19f))
             }

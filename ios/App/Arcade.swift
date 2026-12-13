@@ -63,10 +63,10 @@ struct Fly: ViewModifier {
     let entered: Bool
     let order: Int
     @Environment(\.accessibilityReduceMotion) private var reduced
-    func body(content: Content) -> some View {
+    func body(content: SwiftUI._ViewModifier_Content<Fly>) -> some View {
         content.offset(x:entered || reduced ? 0 : (order%2==0 ? 640 : -640))
             .opacity(entered ? 1 : 0)
-            .animation(entered ? .spring(duration:0.48,bounce:0.25).delay(Double(order)*0.055)
+            .animation(entered ? Animation.spring(duration:0.48,bounce:0.25).delay(Double(order)*0.055)
                            : .easeIn(duration:0.21).delay(Double(8-order)*0.018),value:entered)
     }
 }

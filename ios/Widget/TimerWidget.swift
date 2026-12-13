@@ -89,7 +89,7 @@ struct TimerWidgetView: View {
                     .transition(.opacity)
                 if phase == .running {
                     VStack(spacing:d*0.018) {
-                        FoodArt(milk:false).frame(height:d*0.29)
+                        RivalPair(row:min(3,Int(fraction*4)),meat:true).frame(width:d*0.51,height:d*0.30)
                         countdown.font(theme.face(d*0.16)).lineLimit(1).minimumScaleFactor(0.7)
                             .frame(width:d*0.77,height:d*0.21)
                             .background(theme.background.opacity(0.38),in:Capsule())
@@ -126,7 +126,7 @@ struct TimerWidgetView: View {
 
     private var startFace: some View {
         VStack(spacing: 2) {
-            FoodArt(milk: true).frame(height: family == .systemLarge ? 135 : 60)
+            RivalPair(row:0,meat:false).frame(width:family == .systemLarge ? 220 : 98,height:family == .systemLarge ? 135 : 62)
             label(content.text("releasedTitle"), family == .systemLarge ? 30 : 15)
             pill(content.text("start"), family == .systemLarge ? 26 : 14)
         }

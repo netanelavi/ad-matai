@@ -133,6 +133,7 @@ private struct Disco: View {
     let state: TimerState
     let now: Date
     let action: () -> Void
+    @State private var pair = 0
     @State private var impact = Impact()
     @State private var confirm = false
     @State private var joke = ""
@@ -198,6 +199,10 @@ private struct Disco: View {
         .task(id: confirm) {
             if confirm { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { confirm = false } }
         }
+        .task(id: pair) {
+            try? await Task.sleep(for:.seconds(16))
+            if !Task.isCancelled { withAnimation(.spring) { pair = (pair+1)%4 } }
+        }
         .task(id: joke) {
             if !joke.isEmpty { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { joke = "" } }
         }
@@ -253,11 +258,18 @@ private struct Disco: View {
                     .frame(width:d*0.83)
                 Circle().trim(from:0.59,to:0.68).stroke(theme.ink,style:StrokeStyle(lineWidth:4,lineCap:.round))
                     .frame(width:d*0.76).rotationEffect(.degrees(6*sin(t)))
-                FoodArt(milk:!running).frame(width:d*0.49,height:d*0.49)
-                    .rotationEffect(.degrees(7*sin(t)))
-                    .offset(y:d*(-0.146+0.017*sin(t*2)))
-                    .id(running).transition(.scale.combined(with:.opacity))
-                    .onTapGesture { Arcade.play("pop"); joke = content.line(running ? "ask" : "poke",state.customId,previous:joke) }
+                RivalPair(row:pair,meat:running,beat:t)
+                    .frame(width:d*0.71,height:d*0.50)
+                    .offset(y:-d*0.124)
+                    .id(pair*2+(running ? 1 : 0)).transition(.scale.combined(with:.opacity))
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        Arcade.play("pop")
+                        withAnimation(.spring(duration:0.5,bounce:0.36)) {
+                            pair = (pair+1)%4
+                            joke = content.line("duel"+String(pair),running ? "meat" : "dairy",previous:joke)
+                        }
+                    }
                 Text(clock).font(theme.face(d*(running ? 0.134 : 0.105))).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7).frame(width:d*0.68).offset(y:d*0.19)
             }.frame(width:d,height:d)

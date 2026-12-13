@@ -134,3 +134,32 @@ struct Liquid: View {
 extension Date {
     var clock: String { formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }
 }
+
+struct RivalPair: View {
+    let row: Int
+    let meat: Bool
+    var beat: Double = 0
+    private static let rows: [[UIImage]] = (0..<4).map { n in
+        let url = Bundle.main.bundleURL.appendingPathComponent("themes/tablecloth/pair"+String(n)+".png")
+        let source = UIImage(contentsOfFile:url.path)?.cgImage
+        return (0..<4).map { i in
+            let slice = CGRect(x:i*256,y:0,width:256,height:256)
+            guard let part = source?.cropping(to:slice) else { return UIImage() }
+            return UIImage(cgImage:part)
+        }
+    }
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                Image(uiImage:Self.rows[row][meat ? 3 : 1]).resizable().scaledToFit()
+                    .frame(width:w*0.40).rotationEffect(.degrees(-6+3*sin(beat)))
+                    .position(x:w*0.78,y:h*0.62)
+                Image(uiImage:Self.rows[row][meat ? 0 : 2]).resizable().scaledToFit()
+                    .frame(width:w*0.57).rotationEffect(.degrees(8*sin(beat*2)))
+                    .position(x:w*0.34,y:h*(0.5-0.08*abs(sin(beat*2))))
+            }
+        }
+    }
+}
