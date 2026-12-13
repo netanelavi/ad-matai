@@ -1,0 +1,56 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["android/**", "docs/**", "**.md"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-theme.sh
+      - run: brew install xcodegen
+      - run: cd ios && xcodegen generate
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/AdMatai.xcodeproj -scheme AdMatai -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/AdMatai.app Payload/
+          # Ad-hoc signature only to carry the App Group entitlement to the sideloading tool.
+          codesign -f -s - --entitlements ios/Widget/AdMataiWidget.entitlements Payload/AdMatai.app/PlugIns/AdMataiWidget.appex
+          codesign -f -s - --entitlements ios/App/AdMatai.entitlements Payload/AdMatai.app
+          zip -qry AdMatai.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admatai-ipa
+          path: AdMatai.ipa
+      - name: Screenshots in the simulator
+        run: |
+          set -eo pipefail
+          xcodebuild -project ios/AdMatai.xcodeproj -scheme AdMatai -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build
+          DEVICE=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" sim/Build/Products/Debug-iphonesimulator/AdMatai.app
+          mkdir screens
+          for screen in chooser home running released; do
+            xcrun simctl terminate "$DEVICE" app.admatai || true
+            xcrun simctl launch "$DEVICE" app.admatai -demo $screen
+            sleep 8
+            xcrun simctl io "$DEVICE" screenshot screens/ios-$screen.png
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screens
+          path: screens
