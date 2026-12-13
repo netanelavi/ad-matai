@@ -4,7 +4,26 @@ import UserNotifications
 import WidgetKit
 
 enum Shared {
-    static let group = "group.app.admatai"
+    private static let wanted = "group.app.admatai"
+
+    /// The App Group this build was really signed with. Sideloading tools often rename it,
+    /// so the name is read from the embedded provisioning profile instead of being assumed.
+    static let group: String = {
+        let groups = signedGroups().sorted()
+        if groups.contains(wanted) { return wanted }
+        return groups.first(where: { $0.contains("admatai") }) ?? groups.first ?? wanted
+    }()
+
+    private static func signedGroups() -> [String] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8)),
+              let root = try? PropertyListSerialization.propertyList(
+                from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
+              let entitlements = root["Entitlements"] as? [String: Any] else { return [] }
+        return entitlements["com.apple.security.application-groups"] as? [String] ?? []
+    }
 
     private static var container: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)

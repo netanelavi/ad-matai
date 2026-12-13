@@ -9,8 +9,10 @@ struct Entry: TimelineEntry {
 }
 
 struct Provider: TimelineProvider {
-    /// How often the liquid level steps; the digits themselves are live.
-    private let step: TimeInterval = 300
+    /// Entries are free to pre-render, so the first half hour steps every minute: each step
+    /// cross-fades the liquid, which is the closest a widget gets to a moving wave.
+    private let step: TimeInterval = 60
+    private let window: TimeInterval = 1800
 
     func placeholder(in context: Context) -> Entry { entry(Date(), TimerState.load()) }
 
@@ -20,14 +22,22 @@ struct Provider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let state = TimerState.load()
-        var dates = [Date()]
+        let now = Date()
+        var dates = [now]
+        var policy = TimelineReloadPolicy.never
         if state.phase() == .running {
-            dates += stride(from: Date().addingTimeInterval(step), to: state.end, by: step)
-            dates += [state.end, state.end.addingTimeInterval(3600)]
+            let until = min(state.end, now.addingTimeInterval(window))
+            dates += stride(from: now.addingTimeInterval(step), to: until, by: step)
+            if until >= state.end {
+                dates += [state.end, state.end.addingTimeInterval(3600)]
+            } else {
+                dates.append(until)
+                policy = .after(until)
+            }
         } else if state.phase() == .released {
             dates.append(state.end.addingTimeInterval(3600))
         }
-        completion(Timeline(entries: dates.map { entry($0, state) }, policy: .never))
+        completion(Timeline(entries: dates.map { entry($0, state) }, policy: policy))
     }
 
     private func entry(_ date: Date, _ state: TimerState) -> Entry {
@@ -59,6 +69,9 @@ struct TimerWidgetView: View {
         }
     }
 
+    /// The wave slides a little with every entry, so consecutive entries never look identical.
+    private var drift: Double { (entry.date.timeIntervalSinceReferenceDate / 60 * 0.27).truncatingRemainder(dividingBy: 1) }
+
     var body: some View {
         Group {
             if family == .accessoryRectangular {
@@ -74,7 +87,7 @@ struct TimerWidgetView: View {
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
             ZStack {
-                Liquid(fraction: fraction, shift: fraction*7)
+                Liquid(fraction: fraction, shift: drift)
                     .clipShape(Circle())
                     .overlay(Circle().fill(RadialGradient(
                         colors:[theme.background.opacity(0.02),theme.background.opacity(0.27),theme.ink.opacity(0.43),theme.ink.opacity(0.08)],
