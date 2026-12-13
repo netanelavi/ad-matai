@@ -1,9 +1,0 @@
-.DS_Store
-build/
-.gradle/
-*.iml
-local.properties
-*.xcodeproj
-ios/**/Info.plist
-ios/**/*.entitlements
-screens/
