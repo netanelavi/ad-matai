@@ -27,6 +27,9 @@ class Theme private constructor(private val json: JSONObject, private val dir: S
     fun mascot(customId: String?): String =
         json.getJSONObject("mascots").optJSONObject(customId ?: "")?.optString("emoji") ?: "🥛"
 
+    fun floaters(side: String): List<String> =
+        json.getJSONObject("floaters").getJSONArray(side).let { list -> (0 until list.length()).map(list::getString) }
+
     private fun color(name: String) = Color.parseColor(json.getJSONObject("colors").getString(name))
 
     /** The user's own font file if one was picked, otherwise the theme font. */

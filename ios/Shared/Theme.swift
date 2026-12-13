@@ -13,6 +13,7 @@ struct Theme: Decodable {
     let corner: Double
     let font: String
     private let mascots: [String: Mascot]
+    let floaters: [String: [String]]
 
     static let shared: Theme = Bundle.main.json("themes/tablecloth/theme")
 

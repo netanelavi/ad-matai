@@ -12,6 +12,25 @@ for screen in chooser settings home running near released; do
   adb exec-out screencap -p > "screens/android-$screen.png"
 done
 
+# A short recording of the app in motion.
+adb shell am force-stop app.admatai
+adb shell am start -W -n app.admatai/.MainActivity --es demo chooser
+adb shell screenrecord --time-limit 24 --bit-rate 6000000 /sdcard/app.mp4 &
+recording=$!
+sleep 3
+adb shell am force-stop app.admatai
+adb shell am start -W -n app.admatai/.MainActivity --es demo home
+sleep 6
+adb shell input tap 540 1644   # "finished meat"
+sleep 4
+adb shell input tap 540 1830   # "can I yet?"
+sleep 2
+adb shell input tap 540 1830
+sleep 3
+adb shell am start -W -n app.admatai/.MainActivity --es demo released
+wait $recording || true
+adb pull /sdcard/app.mp4 screens/android-app.mp4 || true
+
 # The widget on the real home screen: pin it, tap it, watch it count.
 tap() { # tap the first element whose text matches the pattern
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null

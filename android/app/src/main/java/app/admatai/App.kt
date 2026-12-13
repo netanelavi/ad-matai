@@ -7,6 +7,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -153,7 +160,10 @@ private fun Label(
 ) = BasicText(
     text = text,
     modifier = modifier,
-    style = TextStyle(color = color, fontSize = size.sp, fontFamily = look.font, textAlign = TextAlign.Center),
+    style = TextStyle(
+        color = color, fontSize = size.sp, fontFamily = look.font, textAlign = TextAlign.Center,
+        shadow = if (color == look.onAccent) null else Shadow(look.background, Offset(0f, 4f), 10f),
+    ),
 )
 
 /** A pill that squishes when pressed. */
@@ -200,9 +210,65 @@ private fun Liquid(look: Look, fraction: Float, modifier: Modifier) {
 }
 
 @Composable
-private fun Mascot(look: Look, size: Int, customId: String? = look.store.customId) {
+private fun Mascot(
+    look: Look,
+    size: Int,
+    customId: String? = look.store.customId,
+    nudge: Int = 0,
+    onPoke: (() -> Unit)? = null,
+) {
     val bounce = loop(0.55f, reverse = true)
-    Label(look, look.theme.mascot(customId), size, Modifier.offset(y = (-10 * bounce).dp).scale(1f + 0.06f * bounce))
+    val shake = remember { Animatable(0f) }
+    val spin = remember { Animatable(0f) }
+    var pokes by remember { mutableIntStateOf(0) }
+    LaunchedEffect(nudge) {
+        if (nudge > 0) for (angle in listOf(-25f, 25f, -18f, 18f, -9f, 0f)) shake.animateTo(angle, tween(70))
+    }
+    LaunchedEffect(pokes) {
+        if (pokes > 0) spin.animateTo(pokes * 360f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+    }
+    val touch = if (onPoke == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null) {
+        pokes++
+        onPoke()
+    }
+    Label(
+        look, look.theme.mascot(customId), size,
+        touch.offset(y = (-10 * bounce).dp).scale(1f + 0.06f * bounce).rotate(shake.value + spin.value),
+    )
+}
+
+/** Food drifting up behind the screen, taken from the theme. */
+@Composable
+private fun Floaters(look: Look, side: String, count: Int = 9) {
+    val t = loop(9f)
+    val icons = remember(side) { look.theme.floaters(side) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        for (i in 0 until count) {
+            val rise = (t + i * 0.618f) % 1f
+            Label(
+                look, icons[i % icons.size], 22 + (i % 3) * 9,
+                Modifier.offset(x = maxWidth * ((i * 0.381f) % 0.9f), y = maxHeight * (1.05f - 1.15f * rise))
+                    .rotate(rise * 360f * (if (i % 2 == 0) 1 else -1)).alpha(0.55f),
+            )
+        }
+    }
+}
+
+/** A line that rolls over every few seconds. */
+@Composable
+private fun Ticker(look: Look, moment: String, size: Int) {
+    var line by remember { mutableStateOf(look.content.line(moment, look.store.customId)) }
+    LaunchedEffect(moment) {
+        while (true) {
+            delay(3500)
+            line = look.content.line(moment, look.store.customId, line)
+        }
+    }
+    AnimatedContent(
+        targetState = line,
+        transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
+        label = "ticker",
+    ) { Label(look, it, size) }
 }
 
 @Composable
@@ -218,10 +284,14 @@ private fun Spread(content: @Composable () -> Unit) = Column(
 
 @Composable
 private fun Home(look: Look, onStart: () -> Unit) = Screen {
+    var said by remember { mutableStateOf<String?>(null) }
     Liquid(look, 0f, Modifier.fillMaxSize())
+    Floaters(look, "meat")
     Spread {
         Label(look, look.content.text("appName"), 32)
-        Mascot(look, 90)
+        Mascot(look, 90) { said = look.content.line("poke", look.store.customId, said) }
+        val poke = said
+        if (poke == null) Ticker(look, "idle", 20) else Label(look, poke, 20)
         val source = remember { MutableInteractionSource() }
         val pressed by source.collectIsPressedAsState()
         val breathe = loop(1.2f, reverse = true)
@@ -241,9 +311,11 @@ private fun Running(look: Look, now: Long, onCancel: () -> Unit) = Screen {
     val store = look.store
     var line by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
+    var nudge by remember { mutableIntStateOf(0) }
     val stage = look.content.stage(store.fraction(now))
     val stageLine = remember(stage) { look.content.line(stage, store.customId) }
     val left = ((store.end - now) / 1000).coerceAtLeast(0)
+    Floaters(look, "meat", 6)
     Spread {
         Label(look, look.content.text("running"), 30)
         Box(
@@ -257,7 +329,7 @@ private fun Running(look: Look, now: Long, onCancel: () -> Unit) = Screen {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Mascot(look, 50)
+            Mascot(look, 50, nudge = nudge) { line = look.content.line("poke", store.customId, line) }
             Spacer(Modifier.width(12.dp))
             val said = line ?: if (store.fraction(now) < 0.05f) store.startLine else stageLine
             AnimatedContent(
@@ -272,6 +344,7 @@ private fun Running(look: Look, now: Long, onCancel: () -> Unit) = Screen {
         }
         Squishy(look, look.content.text("ask"), look.accent, look.onAccent, 24) {
             line = look.content.line("ask", store.customId, line)
+            nudge++
         }
         Label(
             look, look.content.text(if (confirm) "cancelConfirm" else "cancel"), 15,
@@ -284,6 +357,7 @@ private fun Running(look: Look, now: Long, onCancel: () -> Unit) = Screen {
 private fun Released(look: Look, onAgain: () -> Unit) = Screen {
     Liquid(look, 1f, Modifier.fillMaxSize())
     Confetti(look)
+    Floaters(look, "dairy", 14)
     val line = remember { look.content.line("released", look.store.customId) }
     Spread {
         Label(look, look.content.text("releasedTitle"), 76)
@@ -299,7 +373,7 @@ private fun Confetti(look: Look) {
     val t = loop(3.5f)
     val colors = listOf(look.accent, look.ink, look.meat, look.inkSoft)
     Canvas(Modifier.fillMaxSize()) {
-        for (i in 0 until 70) {
+        for (i in 0 until 36) {
             val x = size.width * ((i * 0.6180339f) % 1f)
             val y = size.height * ((t + i * 0.137f) % 1f)
             drawCircle(colors[i % colors.size], (4 + i % 5) * density, Offset(x, y))
@@ -330,8 +404,14 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
         content.customs.forEachIndexed { index, custom ->
             val fill = listOf(look.meat, look.dairy, look.surface)[index % 3]
             val chosen = custom.id == store.customId
+            val enter = remember { Animatable(1f) }
+            LaunchedEffect(Unit) {
+                delay(index * 110L)
+                enter.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+            }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(look.theme.corner.dp)).background(fill)
+                Modifier.fillMaxWidth().offset(x = (420 * enter.value).dp)
+                    .clip(RoundedCornerShape(look.theme.corner.dp)).background(fill)
                     .border(if (chosen) 6.dp else 2.dp, if (chosen) look.accent else look.ink,
                         RoundedCornerShape(look.theme.corner.dp))
                     .clickable {

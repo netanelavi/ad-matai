@@ -63,16 +63,79 @@ private struct Flowing: View {
     }
 }
 
+/// Food drifting up behind the screen, taken from the theme.
+private struct Floaters: View {
+    let side: String
+    var count = 9
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            GeometryReader { space in
+                let t = timeline.date.timeIntervalSinceReferenceDate / 9
+                let icons = theme.floaters[side] ?? []
+                ForEach(0..<(icons.isEmpty ? 0 : count), id: \.self) { i in
+                    let rise = (t + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
+                    Text(icons[i % icons.count])
+                        .font(.system(size: Double(22 + (i % 3) * 9)))
+                        .rotationEffect(.degrees(rise * (i % 2 == 0 ? 360 : -360)))
+                        .opacity(0.55)
+                        .position(x: space.size.width * (0.05 + (Double(i) * 0.381).truncatingRemainder(dividingBy: 0.9)),
+                                  y: space.size.height * (1.05 - 1.15 * rise))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// A line that rolls over every few seconds.
+private struct Ticker: View {
+    let moment: String
+    let customId: String?
+    let size: Double
+    @State private var line = ""
+
+    var body: some View {
+        Text(line)
+            .font(theme.face(size))
+            .multilineTextAlignment(.center)
+            .id(line)
+            .transition(.push(from: .bottom))
+            .task {
+                line = content.line(moment, customId)
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(3.5))
+                    withAnimation(.spring) { line = content.line(moment, customId, previous: line) }
+                }
+            }
+    }
+}
+
 private struct Mascot: View {
     let customId: String?
     let size: Double
+    var nudge = 0
+    var onPoke: (() -> Void)?
     @State private var up = false
+    @State private var spin = 0.0
 
     var body: some View {
         Text(theme.mascot(customId))
             .font(.system(size: size))
             .offset(y: up ? -10 : 0)
             .scaleEffect(up ? 1.06 : 1)
+            .keyframeAnimator(initialValue: 0.0, trigger: nudge) { view, angle in
+                view.rotationEffect(.degrees(angle))
+            } keyframes: { _ in
+                for angle in [-25.0, 25, -18, 18, -9, 0] { LinearKeyframe(angle, duration: 0.07) }
+            }
+            .rotationEffect(.degrees(spin))
+            .onTapGesture {
+                guard let onPoke else { return }
+                withAnimation(.spring(duration: 0.7, bounce: 0.4)) { spin += 360 }
+                onPoke()
+            }
+            .allowsHitTesting(onPoke != nil)
             .onAppear {
                 withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) { up = true }
             }
@@ -107,15 +170,22 @@ private struct HomeView: View {
     let customId: String?
     let onStart: () -> Void
     @State private var breathe = false
+    @State private var said: String?
 
     var body: some View {
         ZStack {
             Liquid(fraction: 0).ignoresSafeArea()
+            Floaters(side: "meat")
             VStack {
                 Spacer()
                 Text(content.text("appName")).font(theme.face(34))
                 Spacer()
-                Mascot(customId: customId, size: 90)
+                Mascot(customId: customId, size: 90) { said = content.line("poke", customId, previous: said) }
+                if let said {
+                    Text(said).font(theme.face(20))
+                } else {
+                    Ticker(moment: "idle", customId: customId, size: 20)
+                }
                 Spacer()
                 Button(action: onStart) {
                     Text(content.text("start"))
@@ -144,6 +214,7 @@ private struct RunningView: View {
     @State private var said: String?
     @State private var stageLine = ""
     @State private var confirm = false
+    @State private var nudge = 0
 
     var body: some View {
         let left = max(Int(state.end.timeIntervalSince(now)), 0)
@@ -165,7 +236,9 @@ private struct RunningView: View {
             .clipShape(Circle())
             .overlay(Circle().stroke(theme.ink, lineWidth: 8))
             HStack(spacing: 12) {
-                Mascot(customId: state.customId, size: 50)
+                Mascot(customId: state.customId, size: 50, nudge: nudge) {
+                    said = content.line("poke", state.customId, previous: said)
+                }
                 Text(line)
                     .font(theme.face(18))
                     .multilineTextAlignment(.center)
@@ -175,7 +248,10 @@ private struct RunningView: View {
                     .transition(.scale.combined(with: .opacity))
             }
             .animation(.spring(duration: 0.4, bounce: 0.5), value: line)
-            Button { said = content.line("ask", state.customId, previous: said) } label: {
+            Button {
+                said = content.line("ask", state.customId, previous: said)
+                nudge += 1
+            } label: {
                 PillLabel(text: content.text("ask"), size: 24)
             }
             .buttonStyle(Squishy())
@@ -186,6 +262,7 @@ private struct RunningView: View {
         }
         .padding(24)
         .frame(maxHeight: .infinity)
+        .background(Floaters(side: "meat", count: 6))
         .onChange(of: stage, initial: true) { _, new in stageLine = content.line(new, state.customId) }
     }
 }
@@ -199,6 +276,7 @@ private struct ReleasedView: View {
         ZStack {
             Liquid(fraction: 1).ignoresSafeArea()
             Confetti().ignoresSafeArea()
+            Floaters(side: "dairy", count: 14)
             VStack(spacing: 24) {
                 Text(content.text("releasedTitle")).font(theme.face(80))
                 Mascot(customId: customId, size: 110)
@@ -218,7 +296,7 @@ private struct Confetti: View {
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate / 3.5
                 let colors = [theme.accent, theme.ink, theme.meat, theme.inkSoft]
-                for i in 0..<70 {
+                for i in 0..<36 {
                     let x = size.width * (Double(i) * 0.6180339).truncatingRemainder(dividingBy: 1)
                     let y = size.height * (t + Double(i) * 0.137).truncatingRemainder(dividingBy: 1)
                     let r = Double(4 + i % 5)
@@ -238,6 +316,7 @@ private struct SettingsView: View {
     @State private var picking = false
     @State private var note = ""
     @State private var version = 0
+    @State private var entered = false
 
     var body: some View {
         let firstRun = state.customId == nil
@@ -246,6 +325,8 @@ private struct SettingsView: View {
                 Text(content.text(firstRun ? "who" : "settings")).font(theme.face(30))
                 ForEach(Array(content.customs.enumerated()), id: \.element.id) { index, custom in
                     card(custom, [theme.meat, theme.dairy, theme.surface][index % 3])
+                        .offset(x: entered ? 0 : 420)
+                        .animation(.spring(duration: 0.6, bounce: 0.4).delay(Double(index) * 0.11), value: entered)
                 }
                 if !firstRun, let custom = content.custom(state.customId) {
                     Text(content.text("wait")).font(theme.face(16)).foregroundStyle(theme.inkSoft)
@@ -278,6 +359,7 @@ private struct SettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .foregroundStyle(theme.ink)
+        .onAppear { entered = true }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.font]) { result in
             guard case .success(let url) = result else { return }
             note = importFont(url) ? "" : content.text("fontError")

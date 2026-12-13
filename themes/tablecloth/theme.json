@@ -1,19 +1,53 @@
 {
   "id": "tablecloth",
   "colors": {
-    "meat": "#E3253B", "meatDeep": "#9E0F2B",
-    "dairy": "#1F66F0", "dairyDeep": "#0C3A9E",
-    "background": "#160A33", "surface": "#2C1761",
-    "ink": "#FFFFFF", "inkSoft": "#C9BCEB",
-    "accent": "#D8FF3E", "onAccent": "#160A33"
+    "meat": "#E3253B",
+    "meatDeep": "#9E0F2B",
+    "dairy": "#1F66F0",
+    "dairyDeep": "#0C3A9E",
+    "background": "#160A33",
+    "surface": "#2C1761",
+    "ink": "#FFFFFF",
+    "inkSoft": "#C9BCEB",
+    "accent": "#D8FF3E",
+    "onAccent": "#160A33"
   },
-  "checker": { "size": 22, "stripeAlpha": 0.20 },
-  "wave": { "amplitude": 9, "length": 150, "seconds": 2.4 },
+  "checker": {
+    "size": 22,
+    "stripeAlpha": 0.2
+  },
+  "wave": {
+    "amplitude": 9,
+    "length": 150,
+    "seconds": 2.4
+  },
   "corner": 30,
   "font": "Rubik.ttf",
   "mascots": {
-    "dutch": { "emoji": "🌷" },
-    "ashkenazi": { "emoji": "🐟" },
-    "sephardi": { "emoji": "🧆" }
+    "dutch": {
+      "emoji": "🌷"
+    },
+    "ashkenazi": {
+      "emoji": "🐟"
+    },
+    "sephardi": {
+      "emoji": "🧆"
+    }
+  },
+  "floaters": {
+    "meat": [
+      "🥩",
+      "🍗",
+      "🌭",
+      "🍖",
+      "🍔"
+    ],
+    "dairy": [
+      "🧀",
+      "🍦",
+      "🥛",
+      "☕",
+      "🍰"
+    ]
   }
 }
