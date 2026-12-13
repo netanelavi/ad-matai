@@ -1,0 +1,8 @@
+{
+  "durations": [60, 180, 360],
+  "customs": [
+    { "id": "dutch", "name": "הולנדי", "minutes": 60 },
+    { "id": "ashkenazi", "name": "אשכנזי", "minutes": 180 },
+    { "id": "sephardi", "name": "ספרדי", "minutes": 360 }
+  ]
+}
