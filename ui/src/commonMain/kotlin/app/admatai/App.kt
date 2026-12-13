@@ -376,7 +376,7 @@ private fun Disco(look: Look, store: AppState, now: Long, phase: Phase, action: 
             Box(Modifier.size(d),contentAlignment=Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val r=size.minDimension/2
-                    val foam=Color(look.theme.foam)
+                    val foam=look.theme.foam
                     for(i in 0 until 80) {
                         val angle=i*2*PI/80-PI/2
                         val dir=Offset(cos(angle).toFloat(),sin(angle).toFloat())
