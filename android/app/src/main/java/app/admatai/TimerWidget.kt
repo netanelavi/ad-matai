@@ -164,12 +164,18 @@ class TimerWidget : AppWidgetProvider() {
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150).coerceAtLeast(110)
             val views = RemoteViews(context.packageName, R.layout.widget)
             val edge = minOf(width,height)
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                for (item in intArrayOf(R.id.orb)) {
+                    views.setViewLayoutWidth(item,edge.toFloat(),android.util.TypedValue.COMPLEX_UNIT_DIP)
+                    views.setViewLayoutHeight(item,edge.toFloat(),android.util.TypedValue.COMPLEX_UNIT_DIP)
+                }
+            }
             // Only the water is repeated. Keep text, artwork and the live clock above it.
             val screen = context.resources.displayMetrics
             val limit = sqrt(screen.widthPixels.toDouble()*screen.heightPixels*.72 / frames.size).toInt()
             val dim = minOf(288, limit, (edge*density).toInt())
             val progress = when (phase) {
-                Phase.IDLE -> 0f
+                Phase.IDLE -> 1f
                 Phase.RUNNING -> store.fraction().coerceIn(.075f,.945f)
                 Phase.RELEASED -> 1f
             }
@@ -247,9 +253,9 @@ class TimerWidget : AppWidgetProvider() {
             p.style=Paint.Style.FILL
             p.alpha=255
             val running = phase == Phase.RUNNING
-            val art = if (phase == Phase.RELEASED) "milk" else "schnitzel"
+            val art = if (!running) "milk" else "schnitzel"
             val sprite = context.assets.open("tablecloth/$art.png").use { BitmapFactory.decodeStream(it) }
-            val rect = if (running) RectF(69f,17f,131f,79f) else RectF(47f,16f,153f,122f)
+            val rect = if (running) RectF(69f,17f,131f,79f) else RectF(57f,13f,143f,99f)
             canvas.drawBitmap(sprite,null,rect,p)
             p.typeface=theme.typeface(context)
             p.textAlign=Paint.Align.CENTER
@@ -268,6 +274,8 @@ class TimerWidget : AppWidgetProvider() {
                 caption(content.text("until")+" "+Timer.clock(store.end),136f,135f,16f)
                 caption(content.line(content.stage(store.fraction()),store.customId),157f,110f,12f)
             } else {
+                p.color=theme.ink
+                caption(content.text("releasedTitle"),110f,115f,19f)
                 p.color=theme.accent
                 canvas.drawRoundRect(RectF(34f,124f,166f,160f),18f,18f,p)
                 p.color=theme.onAccent

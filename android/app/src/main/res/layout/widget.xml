@@ -3,6 +3,8 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
+    <FrameLayout android:id="@+id/orb" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:layout_gravity="center">
     <ViewFlipper android:layout_width="match_parent" android:layout_height="match_parent"
         android:autoStart="true" android:flipInterval="240" android:animateFirstView="false"
         android:inAnimation="@anim/tide" android:outAnimation="@anim/linger">
@@ -49,4 +51,5 @@
         android:textColor="@android:color/white"
         android:textSize="24sp"
         android:visibility="gone" />
+    </FrameLayout>
 </FrameLayout>

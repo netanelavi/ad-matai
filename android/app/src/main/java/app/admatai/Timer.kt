@@ -21,8 +21,8 @@ class Store(context: Context) {
     private val prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)
 
     var customId: String?
-        get() = prefs.getString("custom", null)
-        set(value) = prefs.edit().putString("custom", value).apply()
+        get() = prefs.getString("custom", "sephardi")?.takeUnless { it == "chooser" }
+        set(value) = prefs.edit().putString("custom", value ?: "chooser").apply()
 
     var alerts: Boolean
         get() = prefs.getBoolean("alerts", true)

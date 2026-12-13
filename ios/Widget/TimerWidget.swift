@@ -53,7 +53,7 @@ struct TimerWidgetView: View {
 
     private var fraction: Double {
         switch phase {
-        case .idle: return 0
+        case .idle: return 1
         case .running: return max(entry.state.fraction(at: entry.date), 0.06)
         case .released: return 1
         }
@@ -126,9 +126,9 @@ struct TimerWidgetView: View {
 
     private var startFace: some View {
         VStack(spacing: 2) {
-            FoodArt(milk: phase == .released).frame(height: phase == .released ? 51 : 72)
-            if phase == .released { label(content.text("releasedTitle"), 15) }
-            pill(content.text("start"), 14)
+            FoodArt(milk: true).frame(height: family == .systemLarge ? 135 : 60)
+            label(content.text("releasedTitle"), family == .systemLarge ? 30 : 15)
+            pill(content.text("start"), family == .systemLarge ? 26 : 14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -177,7 +177,7 @@ struct TimerWidget: Widget {
             .configurationDisplayName(Content.shared.text("appName"))
             .description(Content.shared.text("start"))
             .contentMarginsDisabled()
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+            .supportedFamilies([.systemSmall, .systemLarge, .accessoryRectangular])
     }
 }
 

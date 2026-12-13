@@ -35,16 +35,16 @@ struct AdMataiApp: App {
     private func applyDemo(_ screen: String) {
         var state = TimerState.load()
         let now = Date()
-        state.customId = screen == "chooser" ? nil : "ashkenazi"
-        state.startLine = Content.shared.line("start", "ashkenazi")
+        state.customId = screen == "chooser" ? nil : "sephardi"
+        state.startLine = Content.shared.line("start", "sephardi")
         switch screen {
-        case "running": state.start = now.addingTimeInterval(-3600)
-        case "near": state.start = now.addingTimeInterval(-2.5 * 3600)
-        case "released": state.start = now.addingTimeInterval(-3 * 3600 - 60)
+        case "running": state.start = now.addingTimeInterval(-3 * 3600)
+        case "near": state.start = now.addingTimeInterval(-5.5 * 3600)
+        case "released": state.start = now.addingTimeInterval(-6 * 3600 - 60)
         default: state.start = Date(timeIntervalSince1970: 0)
         }
         let idle = state.start.timeIntervalSince1970 == 0
-        state.end = idle ? state.start : state.start.addingTimeInterval(3 * 3600)
+        state.end = idle ? state.start : state.start.addingTimeInterval(6 * 3600)
         state.save()
     }
 }

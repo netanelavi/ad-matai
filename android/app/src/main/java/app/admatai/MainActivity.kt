@@ -46,15 +46,15 @@ class MainActivity : ComponentActivity() {
             AppWidgetManager.getInstance(this)
                 .requestPinAppWidget(ComponentName(this, TimerWidget::class.java), null, null)
         }
-        store.customId = if (demo == "chooser") null else "ashkenazi"
-        store.startLine = Content.get(this).line("start", "ashkenazi")
+        store.customId = if (demo == "chooser") null else "sephardi"
+        store.startLine = Content.get(this).line("start", "sephardi")
         store.start = when (demo) {
-            "running" -> now - hour
-            "near" -> now - hour * 5 / 2
-            "released" -> now - 3 * hour - 60_000
+            "running" -> now - 3 * hour
+            "near" -> now - hour * 11 / 2
+            "released" -> now - 6 * hour - 60_000
             else -> 0L
         }
-        store.end = if (store.start == 0L) 0L else store.start + 3 * hour
+        store.end = if (store.start == 0L) 0L else store.start + 6 * hour
         Timer.restore(this)
     }
 }

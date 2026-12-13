@@ -19,7 +19,13 @@ adb shell am force-stop app.admatai
 adb shell am start -W -n app.admatai/.MainActivity --es demo chooser
 adb shell screenrecord --time-limit 24 --bit-rate 6000000 /sdcard/app.mp4 &
 recording=$!
-sleep 3
+sleep 1
+adb shell input tap 845 667
+sleep 1
+adb shell input tap 848 925
+sleep 1
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 adb shell am force-stop app.admatai
 adb shell am start -W -n app.admatai/.MainActivity --es demo home
 sleep 6
@@ -57,6 +63,10 @@ adb exec-out screencap -p > screens/android-widget-popup.png
 sleep 4
 adb exec-out screencap -p > screens/android-widget-running.png
 adb shell run-as app.admatai cat shared_prefs/state.xml | grep -Eq 'name="start" value="[1-9]'
+prefs=$(adb shell run-as app.admatai cat shared_prefs/state.xml)
+start=$(echo "$prefs" | sed -nE 's/.*name="start" value="([0-9]+)".*/\1/p')
+end=$(echo "$prefs" | sed -nE 's/.*name="end" value="([0-9]+)".*/\1/p')
+test "$((end-start))" = 21600000
 adb shell am start -W -n app.admatai/.MainActivity --es demo running
 sleep 2
 adb shell input keyevent KEYCODE_HOME

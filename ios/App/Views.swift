@@ -22,7 +22,7 @@ struct RootView: View {
                 } else {
                     main(at: max(timeline.date, Date()))
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
-                    Button { settings = true } label: { Image(systemName: "gearshape.fill").font(.title2).padding(12).background(theme.background.opacity(0.22), in: Circle()) }.padding(12)
+                    Button { Arcade.play("slide"); settings = true } label: { Image(systemName: "gearshape.fill").font(.title2).padding(12).background(theme.background.opacity(0.22), in: Circle()) }.padding(12)
                 }
             }
             .animation(.spring(duration: 0.45, bounce: 0.35), value: state.phase(at: Date()))
@@ -139,15 +139,15 @@ private struct Disco: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     private var running: Bool { state.phase(at: now) == .running }
     private var done: Bool { state.phase(at: now) == .released }
-    private var progress: Double { running ? state.fraction(at: now) : (done ? 1 : 0) }
+    private var progress: Double { running ? state.fraction(at: now) : 1 }
     private var status: String {
         if done { return content.text("releasedSub") }
-        if running { return content.text("until") + " " + state.end.clock }
+        if running { return content.text("running")+"  ·  "+content.text("until") + " " + state.end.clock }
         guard let custom = content.custom(state.customId) else { return "" }
         return content.durationLabel(TimerState.minutes(custom))
     }
     private var clock: String {
-        if !running { return content.text(done ? "releasedTitle" : "ready") }
+        if !running { return content.text("releasedTitle") }
         let left = max(0, Int(ceil(state.end.timeIntervalSince(now))))
         return String(format: "%d:%02d:%02d",left/3600,left/60%60,left%60)
     }
@@ -175,7 +175,8 @@ private struct Disco: View {
                     .padding(.horizontal,24).frame(height: 70)
                     Spacer()
                     Button {
-                        if running && !confirm { confirm = true } else { confirm = false; action() }
+                        if running && !confirm { Arcade.play("pop"); confirm = true }
+                        else { Arcade.play(running ? "back" : "start"); confirm = false; action() }
                     } label: {
                         Text(content.text(confirm ? "cancelConfirm" : (running ? "cancel" : "start")))
                             .font(theme.face(running ? 18 : 24))
@@ -184,6 +185,8 @@ private struct Disco: View {
                             .background(running ? theme.surface.opacity(0.72) : theme.accent,in: Capsule())
                             .overlay(Capsule().stroke(theme.ink.opacity(0.54),lineWidth:1))
                     }.buttonStyle(Squishy())
+                        .id(running)
+                        .transition(.asymmetric(insertion:.move(edge:.leading),removal:.move(edge:.trailing)))
                     Spacer()
                 }
                 .shadow(color:theme.background.opacity(0.46),radius:4,y:3)
@@ -197,6 +200,9 @@ private struct Disco: View {
         }
         .task(id: joke) {
             if !joke.isEmpty { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { joke = "" } }
+        }
+        .onChange(of: done) { _,value in
+            if value && abs(now.timeIntervalSince(state.end)) < 2 { Arcade.play("win") }
         }
         .onChange(of: moment) { _,_ in joke = ""; confirm = false }
     }
@@ -247,11 +253,11 @@ private struct Disco: View {
                     .frame(width:d*0.83)
                 Circle().trim(from:0.59,to:0.68).stroke(theme.ink,style:StrokeStyle(lineWidth:4,lineCap:.round))
                     .frame(width:d*0.76).rotationEffect(.degrees(6*sin(t)))
-                FoodArt(milk:done).frame(width:d*0.49,height:d*0.49)
+                FoodArt(milk:!running).frame(width:d*0.49,height:d*0.49)
                     .rotationEffect(.degrees(7*sin(t)))
                     .offset(y:d*(-0.146+0.017*sin(t*2)))
-                    .id(done).transition(.scale.combined(with:.opacity))
-                    .onTapGesture { joke = content.line(running ? "ask" : "poke",state.customId,previous:joke) }
+                    .id(running).transition(.scale.combined(with:.opacity))
+                    .onTapGesture { Arcade.play("pop"); joke = content.line(running ? "ask" : "poke",state.customId,previous:joke) }
                 Text(clock).font(theme.face(d*(running ? 0.134 : 0.105))).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7).frame(width:d*0.68).offset(y:d*0.19)
             }.frame(width:d,height:d)
@@ -286,6 +292,8 @@ private struct SettingsView: View {
     @State private var note = ""
     @State private var version = 0
     @State private var entered = false
+    @State private var hits: [String:Date] = [:]
+    @State private var sound = Arcade.enabled
     @State private var phrases = Dictionary(uniqueKeysWithValues: content.customs.map { ($0.id,content.line("choice",$0.id)) })
     private static let cast = ["hotdog","fish","steak","dj"].map { name in
         UIImage(contentsOfFile: Bundle.main.bundleURL.appendingPathComponent("themes/tablecloth/"+name+".png").path) ?? UIImage()
@@ -305,13 +313,13 @@ private struct SettingsView: View {
                 if state.phase() == .running { Text(content.text("next")).font(theme.face(14)) }
                 ForEach(Array(content.customs.enumerated()), id: \.element.id) { index, custom in
                     card(custom, index)
-                        .offset(x: entered ? 0 : 420)
-                        .animation(.spring(duration: 0.6, bounce: 0.4).delay(Double(index) * 0.11), value: entered)
+                        .modifier(Fly(entered:entered,order:index))
                 }
                 if !firstRun, let custom = content.custom(state.customId) {
                     choices(content.durations.map { content.durationLabel($0) },
                             content.durations.firstIndex(of: TimerState.minutes(custom))) { i in
                         note = ""
+                        Arcade.play("pop",pitch:0.9+Float(i)*0.13)
                         let minutes = content.durations[i]
                         if minutes == 360 && TimerState.minutes(custom) != 360 {
                             note = content.line("switchedToSix", custom.id)
@@ -319,25 +327,38 @@ private struct SettingsView: View {
                         TimerState.setMinutes(minutes, custom)
                         version += 1
                     }
+                    .modifier(Fly(entered:entered,order:4))
                     if custom.id == "other" {
                         Stepper(content.durationLabel(TimerState.minutes(custom)),value: Binding(
                             get: { TimerState.minutes(custom) },
                             set: { TimerState.setMinutes($0,custom); version += 1 }
                         ),in: 1...1440).font(theme.face(16))
                     }
+                    Toggle(content.text("sounds"),isOn:$sound)
+                        .font(theme.face(17))
+                        .onChange(of:sound) { _,enabled in Arcade.enabled = enabled; Arcade.play("pop") }
+                        .modifier(Fly(entered:entered,order:5))
                     Toggle(content.text("alerts"), isOn: Binding(
                         get: { Shared.defaults.object(forKey: "alerts") as? Bool ?? true },
                         set: { enabled in
+                            Arcade.play("pop")
                             note = content.text(enabled ? "alertsOn" : "alertsOff")
                             Shared.defaults.set(enabled,forKey:"alerts")
                             version += 1
                             Task { await TimerControl.scheduleAlert(state) }
                         }
                     )).font(theme.face(17))
+                    .modifier(Fly(entered:entered,order:6))
                     Text(content.text("pinNote")).font(theme.face(15)).foregroundStyle(theme.accent)
                     Text(content.text("pinHelp")).font(theme.face(15)).multilineTextAlignment(.center)
                     if !note.isEmpty { Text(note).font(theme.face(17)).foregroundStyle(theme.accent) }
-                    Button(action: onClose) { PillLabel(text: content.text("close")) }.buttonStyle(Squishy())
+                    Button {
+                        guard entered else { return }
+                        Arcade.play("back")
+                        entered = false
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.38) { onClose() }
+                    } label: { PillLabel(text: content.text("close")) }
+                    .buttonStyle(Squishy()).modifier(Fly(entered:entered,order:7))
                 }
             }
             .id(version)
@@ -363,6 +384,9 @@ private struct SettingsView: View {
         let fill = [theme.meat,theme.dairy,theme.surface,theme.foam][index%4]
         let message = phrases[custom.id] ?? ""
         return Button {
+            Arcade.play("pick",pitch:0.88+Float(index)*0.095)
+            hits[custom.id] = Date()
+            UISelectionFeedbackGenerator().selectionChanged()
             withAnimation(.spring(duration:0.44,bounce:0.37)) {
                 phrases[custom.id] = content.line("choice",custom.id,previous:message)
                 state.customId = custom.id
@@ -372,12 +396,7 @@ private struct SettingsView: View {
             WidgetCenter.shared.reloadAllTimelines()
         } label: {
             HStack(spacing:10) {
-                TimelineView(.animation(minimumInterval:1.0/30)) { stamp in
-                    let t = stamp.date.timeIntervalSinceReferenceDate*1.75 + Double(index)
-                    Image(uiImage:Self.cast[index%4]).resizable().scaledToFit()
-                        .frame(width:72,height:72).scaleEffect(chosen ? 1.13 : 0.94)
-                        .rotationEffect(.degrees(sin(t)*5)).offset(y:sin(t)*3)
-                }
+                PartyFace(image:Self.cast[index%4],chosen:chosen,index:index,hit:hits[custom.id] ?? .distantPast)
                 VStack(alignment:.leading,spacing:4) {
                     HStack {
                         Text(custom.name).font(theme.face(21))

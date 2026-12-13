@@ -33,7 +33,7 @@ struct TimerState {
 
     static func load() -> TimerState {
         let d = Shared.defaults
-        return TimerState(customId: d.string(forKey: "custom"),
+        return TimerState(customId: (d.string(forKey: "custom") ?? "sephardi") == "chooser" ? nil : (d.string(forKey: "custom") ?? "sephardi"),
                           start: Date(timeIntervalSince1970: d.double(forKey: "start")),
                           end: Date(timeIntervalSince1970: d.double(forKey: "end")),
                           startLine: d.string(forKey: "startLine") ?? "")
@@ -41,7 +41,7 @@ struct TimerState {
 
     func save() {
         let d = Shared.defaults
-        d.set(customId, forKey: "custom")
+        d.set(customId ?? "chooser", forKey: "custom")
         d.set(start.timeIntervalSince1970, forKey: "start")
         d.set(end.timeIntervalSince1970, forKey: "end")
         d.set(startLine, forKey: "startLine")

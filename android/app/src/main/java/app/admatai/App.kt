@@ -1,6 +1,11 @@
 package app.admatai
 
 import android.app.Activity
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -94,7 +99,7 @@ import kotlinx.coroutines.delay
 import java.io.File
 
 /** Theme and wording handed to every screen. */
-private class Look(context: Context) {
+private class Look(context: Context, val fx: GameSounds) {
     val theme = Theme.get(context)
     val content = Content.get(context)
     val store = Store(context)
@@ -115,7 +120,9 @@ fun App(version: Int) {
     var changes by remember { mutableIntStateOf(0) }
     var settings by remember { mutableStateOf(opensSettings(context)) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val look = remember(changes) { Look(context) }
+    val fx = remember { GameSounds(context.applicationContext) }
+    DisposableEffect(fx) { onDispose { fx.close() } }
+    val look = remember(changes) { Look(context,fx) }
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
@@ -130,17 +137,17 @@ fun App(version: Int) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(Modifier.fillMaxSize().background(look.background)) {
             if (firstRun || settings) {
-                if (!firstRun) BackHandler { settings = false }
                 Settings(look, firstRun, onClose = { settings = false }) { settings = true; changes++ }
             } else {
                 Disco(look, now, phase) {
+                    fx.play(if(phase==Phase.RUNNING) "back" else "start")
                     if (phase == Phase.RUNNING) Timer.cancel(context) else Timer.start(context)
                     changes++
                 }
                 Label(
                     look, "⚙︎", 28,
                     Modifier.safeDrawingPadding().align(Alignment.TopEnd)
-                        .clickable { settings = true }.padding(18.dp),
+                        .clickable { fx.play("slide"); settings = true }.padding(18.dp),
                 )
             }
         }
@@ -327,13 +334,13 @@ private fun Disco(look: Look, now: Long, phase: Phase, action: () -> Unit) {
     val store = look.store
     val running = phase == Phase.RUNNING
     val done = phase == Phase.RELEASED
-    val progress = if (running) store.fraction(now) else if (done) 1f else 0f
+    val progress = if (running) store.fraction(now) else 1f
     val water by animateFloatAsState(if (running) progress.coerceIn(.035f,.965f) else progress, tween(760), label="fill")
     val left = ((store.end-now+999)/1000).coerceAtLeast(0)
     val time = "%d:%02d:%02d".format(java.util.Locale.US,left/3600,left/60%60,left%60)
     val custom = look.content.custom(store.customId)
     val status = when {
-        running -> look.content.text("until")+" "+Timer.clock(store.end)
+        running -> look.content.text("running")+"  ·  "+look.content.text("until")+" "+Timer.clock(store.end)
         done -> look.content.text("releasedSub")
         custom != null -> look.content.durationLabel(store.minutes(custom))
         else -> ""
@@ -341,8 +348,8 @@ private fun Disco(look: Look, now: Long, phase: Phase, action: () -> Unit) {
     var confirm by remember(phase) { mutableStateOf(false) }
     var joke by remember(phase) { mutableStateOf<String?>(null) }
     LaunchedEffect(joke,confirm) { delay(3800); joke=null; confirm=false }
-    val art = remember(done) {
-        val name = if(done) "milk" else "schnitzel"
+    val art = remember(running) {
+        val name = if(!running) "milk" else "schnitzel"
         context.assets.open("tablecloth/$name.png").use { android.graphics.BitmapFactory.decodeStream(it).asImageBitmap() }
     }
     val wobble = loop(2.8f)*6.283185f
@@ -352,6 +359,9 @@ private fun Disco(look: Look, now: Long, phase: Phase, action: () -> Unit) {
         pop.animateTo(1f,spring(dampingRatio=.42f,stiffness=170f))
     }
     Sea(look,water)
+    LaunchedEffect(done) {
+        if (done && now-store.end in 0L..1600L) look.fx.play("win")
+    }
     if (done) Confetti(look)
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val d = minOf(maxWidth*.94f,maxHeight*.53f,420.dp)
@@ -379,8 +389,8 @@ private fun Disco(look: Look, now: Long, phase: Phase, action: () -> Unit) {
                         size=androidx.compose.ui.geometry.Size(r*1.52f,r*1.52f),style=Stroke(r*.024f,cap=StrokeCap.Round))
                 }
                 Image(art,null,Modifier.size(d*.49f).offset(y=d*(-.146f+.017f*sin(wobble*2)))
-                    .scale(pop.value).rotate(7*sin(wobble)).clickable { joke=look.content.line(if(running) "ask" else "poke",store.customId,joke) })
-                Label(look,when { running -> time; done -> look.content.text("releasedTitle"); else -> look.content.text("ready") },
+                    .scale(pop.value).rotate(7*sin(wobble)).clickable { look.fx.play("pop"); joke=look.content.line(if(running) "ask" else "poke",store.customId,joke) })
+                Label(look,when { running -> time; done -> look.content.text("releasedTitle"); else -> look.content.text("releasedTitle") },
                     (d.value*(if(running) .134f else .105f)/LocalDensity.current.fontScale).toInt(),Modifier.offset(y=d*.19f))
             }
             Box(Modifier.height(68.dp).padding(horizontal=12.dp),contentAlignment=Alignment.Center) {
@@ -391,9 +401,17 @@ private fun Disco(look: Look, now: Long, phase: Phase, action: () -> Unit) {
                     else -> androidx.compose.runtime.key(moment) { Ticker(look,moment,18) }
                 }
             }
-            Squishy(look,look.content.text(if(confirm) "cancelConfirm" else if(running) "cancel" else "start"),
+            AnimatedContent(targetState=phase,transitionSpec={
+                (androidx.compose.animation.slideInHorizontally(spring(.63f,280f)) { it*2 }+fadeIn()) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(tween(165)) { -it*2 }+fadeOut(tween(155)))
+            },label="action") { shown ->
+            val active = shown == Phase.RUNNING
+            Squishy(look,look.content.text(if(confirm) "cancelConfirm" else if(active) "cancel" else "start"),
                 if(running) look.surface.copy(.72f) else look.accent,if(running) look.ink else look.onAccent,if(running) 18 else 24) {
-                if(running && !confirm) confirm=true else action()
+                if(shown==phase) {
+                    if(running && !confirm) { look.fx.play("pop"); confirm=true } else action()
+                }
+            }
             }
         }
     }
@@ -413,12 +431,35 @@ private fun Confetti(look: Look) {
 }
 
 @Composable
+private fun SlideControl(index: Int, closing: Boolean, content: @Composable () -> Unit) {
+    val slide = remember { Animatable(1f) }
+    LaunchedEffect(closing) {
+        delay(if(closing) (4-index)*24L else index*58L)
+        if (closing) slide.animateTo(-1f,tween(210))
+        else slide.animateTo(0f,spring(.64f,260f))
+    }
+    Box(Modifier.graphicsLayer { translationX = slide.value*900.dp.toPx() },contentAlignment=Alignment.Center) {
+        content()
+    }
+}
+
+@Composable
 private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChange: () -> Unit) {
     val context = LocalContext.current
     val store = look.store
     val content = look.content
     var note by remember { mutableStateOf("") }
     val current = content.custom(store.customId)
+    var closing by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    if (!firstRun) BackHandler { closing=true }
+    LaunchedEffect(closing) {
+        if (closing) {
+            look.fx.play("back")
+            delay(375)
+            onClose()
+        }
+    }
     var reaction by remember { mutableStateOf("") }
     val bounce = loop(3.6f) * 6.283185f
     Canvas(Modifier.fillMaxSize()) {
@@ -450,17 +491,26 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
             val chosen = custom.id == store.customId
             val scale by animateFloatAsState(if(chosen) 1.13f else .94f,spring(.42f,220f),label="pick")
             val enter = remember { Animatable(1f) }
-            LaunchedEffect(Unit) {
-                delay(index * 110L)
-                enter.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+            var hits by remember { mutableIntStateOf(0) }
+            val jump = remember { Animatable(1f) }
+            LaunchedEffect(hits) {
+                if (hits > 0) { jump.snapTo(0f); jump.animateTo(1f,tween(620,easing=LinearEasing)) }
+            }
+            LaunchedEffect(closing) {
+                delay(if(closing) (3-index)*40L else index*72L)
+                if (closing) enter.animateTo(-1f,tween(225))
+                else enter.animateTo(0f,spring(.62f,270f))
             }
             Row(
-                Modifier.fillMaxWidth().offset(x = (420 * enter.value).dp)
+                Modifier.fillMaxWidth().graphicsLayer { translationX = enter.value*(size.width+80.dp.toPx()) }
                     .clip(RoundedCornerShape(look.theme.corner.dp))
                     .background(Brush.linearGradient(listOf(fill.copy(.72f),look.background.copy(.90f))))
                     .border(if (chosen) 3.dp else 1.dp, if (chosen) look.accent else look.ink.copy(.44f),
                         RoundedCornerShape(look.theme.corner.dp))
                     .clickable {
+                        hits++
+                        look.fx.play("pick",.88f+index*.095f)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         reaction = content.line("choice",custom.id,if(chosen && reaction.isNotEmpty()) reaction else phrase)
                         note = ""
                         store.customId = custom.id
@@ -470,8 +520,26 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
                     .padding(horizontal=14.dp,vertical=7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Image(character,null,Modifier.size(72.dp).scale(scale)
-                    .offset(y=(sin(bounce+index)*3).dp).rotate(sin(bounce+index)*5))
+                Box(Modifier.size(72.dp)) {
+                    Image(character,null,Modifier.fillMaxSize().graphicsLayer {
+                        val u=jump.value
+                        val lift=abs(sin(u*PI*2)).toFloat()*(1-u)
+                        translationY=(sin(bounce+index)*3-11*lift).dp.toPx()
+                        rotationZ=sin(bounce+index)*5+sin(u*PI*5).toFloat()*(1-u)*29
+                        scaleX=scale*(1+.14f*lift)
+                        scaleY=scale*(1+.22f*lift)
+                    })
+                    Canvas(Modifier.fillMaxSize()) {
+                        val u=jump.value
+                        if (u<1f) for(i in 0..8) {
+                            val a=i*2*PI/9+u*.6
+                            val dir=Offset(cos(a).toFloat(),sin(a).toFloat())
+                            val r=size.width*(.28f+.43f*sqrt(u))
+                            drawLine((if(i%2==0)look.accent else look.ink).copy(1-u),center+dir*r,
+                                center+dir*(r+size.width*.13f*(1-u)),3.dp.toPx(),StrokeCap.Round)
+                        }
+                    }
+                }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
@@ -485,42 +553,56 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
             }
         }
         if (firstRun || current == null) return@Column
-        Choices(
+        SlideControl(0,closing) { Choices(
             look,
             content.durations.map { content.durationLabel(it) },
             content.durations.indexOf(store.minutes(current)),
         ) {
+            look.fx.play("pop",.9f+it*.13f)
             val minutes = content.durations[it]
             note = ""
             if (minutes == 360 && store.minutes(current) != 360) note = content.line("switchedToSix", current.id)
             store.setMinutes(current, minutes)
             onChange()
-        }
+        } }
         if (current.id == "other") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 for (step in listOf(-10,-1,1,10)) {
                     Label(look, if(step>0) "+$step" else step.toString(), 20, Modifier.clickable {
+                        look.fx.play("pop")
                         store.setMinutes(current,(store.minutes(current)+step).coerceIn(1,1440))
                         onChange()
                     }.padding(14.dp))
                 }
             }
         }
-        Squishy(look,content.text("alerts") + if(store.alerts) " ✓" else " ○",look.surface,look.ink,16) {
+        SlideControl(1,closing) {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Label(look,content.text("sounds") + if(look.fx.enabled) " ✓" else " ○",15,
+                    Modifier.clip(RoundedCornerShape(22.dp)).background(look.surface).clickable {
+                        look.fx.enabled = !look.fx.enabled
+                        look.fx.play("pop")
+                        onChange()
+                    }.padding(12.dp))
+        Label(look,content.text("alerts") + if(store.alerts) " ✓" else " ○",15, Modifier.clip(RoundedCornerShape(22.dp)).background(look.surface).clickable {
+            look.fx.play("pop")
             store.alerts = !store.alerts
             note = content.text(if(store.alerts) "alertsOn" else "alertsOff")
             if (store.alerts && android.os.Build.VERSION.SDK_INT >= 33)
                 (context as? Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),1)
             onChange()
+        }.padding(12.dp))
+            }
         }
         Label(look,content.text("pinNote"),14,color=look.inkSoft)
-        Squishy(look,content.text("pin"),look.surface,look.ink,16) {
+        SlideControl(2,closing) { Squishy(look,content.text("pin"),look.surface,look.ink,16) {
+            look.fx.play("pop")
             val manager = android.appwidget.AppWidgetManager.getInstance(context)
             if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(
                 android.content.ComponentName(context,TimerWidget::class.java),null,null)) note = content.text("pinHelp")
-        }
+        } }
         if (note.isNotEmpty()) Label(look, note, 17, color = look.accent)
-        Squishy(look, content.text("close"), look.accent, look.onAccent, 20, onClose)
+        SlideControl(3,closing) { Squishy(look, content.text("close"), look.accent, look.onAccent, 20) { closing=true } }
     }
 }
 
