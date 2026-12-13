@@ -4,13 +4,18 @@ import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Typeface
 
 class MainActivity : ComponentActivity() {
     private var version by mutableIntStateOf(0)
@@ -21,7 +26,15 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && intent.getStringExtra("demo") == null) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         }
-        setContent { App(version) }
+        val platform = Platform(
+            host = AndroidHost(this),
+            // In the APK the content and themes folders are the asset roots.
+            read = { path -> assets.open(path.substringAfter('/')).use { it.readBytes() } },
+            image = { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap() },
+            font = FontFamily(Typeface(Theme.get(this).typeface(this))),
+            back = { onBack -> BackHandler(onBack = onBack) },
+        )
+        setContent { App(platform, version) }
     }
 
     override fun onNewIntent(intent: Intent) {
