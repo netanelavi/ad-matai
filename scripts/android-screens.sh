@@ -23,12 +23,16 @@ sleep 3
 adb shell am force-stop app.admatai
 adb shell am start -W -n app.admatai/.MainActivity --es demo home
 sleep 6
-adb shell input tap 540 1970   # "finished meat"
+adb shell input tap 540 2070   # "finished meat"
 sleep 4
-adb shell input tap 540 1830   # "can I yet?"
+adb shell input swipe 180 1640 870 1970 550   # move the water
 sleep 2
-adb shell input tap 540 1830
+adb shell input tap 540 915
 sleep 3
+adb shell am start -W -n app.admatai/.MainActivity --es demo running
+sleep 2
+adb shell input swipe 175 1510 900 1650 460
+sleep 1
 adb shell am start -W -n app.admatai/.MainActivity --es demo released
 wait $recording || true
 adb pull /sdcard/app.mp4 screens/android-app.mp4 || true

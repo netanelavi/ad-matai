@@ -181,7 +181,7 @@ class TimerWidget : AppWidgetProvider() {
             val art = if (phase == Phase.RELEASED) "milk" else "schnitzel"
             val sprite = context.assets.open("tablecloth/$art.png").use { android.graphics.BitmapFactory.decodeStream(it) }
             val side = minOf(h * (if (phase == Phase.RUNNING) .31f else .48f), w * .65f)
-            val top = h * .025f
+            val top = h * (if (phase == Phase.RUNNING) .045f else .07f)
             canvas.drawBitmap(sprite, null, RectF((w-side)/2, top, (w+side)/2, top+side), Paint(Paint.FILTER_BITMAP_FLAG))
             val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = theme.typeface(context)
@@ -199,7 +199,8 @@ class TimerWidget : AppWidgetProvider() {
 
             when (phase) {
                 Phase.IDLE -> {
-                    val pill = RectF(10f * unit, h * 0.52f, w - 10f * unit, h * 0.82f)
+                    val pillHeight = minOf(h*.30f, 55f*unit)
+                    val pill = RectF(10f * unit, h*.735f-pillHeight/2, w - 10f * unit, h*.735f+pillHeight/2)
                     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.accent }
                     canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, fill)
                     text.clearShadowLayer()
@@ -207,9 +208,13 @@ class TimerWidget : AppWidgetProvider() {
                     write(content.text("start"), pill.centerY() + 6f * unit, 17f)
                 }
                 Phase.RUNNING -> {
-                    write(content.text("until") + " " + Timer.clock(store.end), h * 0.79f, 13f)
+                    val endLabel = content.text("until") + " " + Timer.clock(store.end)
+                    val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.background; alpha = 135 }
+                    val footer = RectF(7*unit,h*.625f,w-7*unit,h*.89f)
+                    canvas.drawRoundRect(footer,14*unit,14*unit,shade)
+                    write(endLabel, h * (if (h > 150*unit) .73f else .80f), 14f)
                     val line = content.line(content.stage(store.fraction()), store.customId)
-                    write(line, h * 0.92f, 11f)
+                    if (h > 150*unit) write(line, h * .845f, 12f)
                 }
                 Phase.RELEASED -> {
                     write(content.text("releasedTitle"), h * 0.71f, 24f)
