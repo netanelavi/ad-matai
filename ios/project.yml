@@ -22,9 +22,14 @@ targets:
         type: folder
     dependencies:
       - target: AdMataiWidget
+    preBuildScripts:
+      - name: Shared screens (Kotlin)
+        script: cd "$SRCROOT/../android" && "${GRADLE:-gradle}" :ui:embedAndSignAppleFrameworkForXcode --no-daemon
+        basedOnDependencyAnalysis: false
     info:
       path: App/Info.plist
       properties:
+        CADisableMinimumFrameDurationOnPhone: true
         CFBundleDisplayName: עד מתי
         CFBundleDevelopmentRegion: he
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -40,6 +45,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.admatai
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../ui/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        OTHER_LDFLAGS: $(inherited) -lc++ -framework AdMataiUI
   AdMataiWidget:
     type: app-extension
     platform: iOS

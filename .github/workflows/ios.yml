@@ -3,7 +3,7 @@ name: iOS
 on:
   push:
     branches: [main]
-    paths-ignore: ["android/**", "docs/**", "**.md"]
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
 
 jobs:
@@ -13,6 +13,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/check-theme.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
       - run: brew install xcodegen
       - run: cd ios && xcodegen generate
       - name: Build unsigned app
@@ -20,7 +27,7 @@ jobs:
           set -o pipefail
           xcodebuild -project ios/AdMatai.xcodeproj -scheme AdMatai -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO build
+            CODE_SIGNING_ALLOWED=NO GRADLE="$(which gradle)" JAVA_HOME="$JAVA_HOME" build
       - name: Package IPA
         run: |
           mkdir Payload
@@ -37,7 +44,8 @@ jobs:
         run: |
           set -eo pipefail
           xcodebuild -project ios/AdMatai.xcodeproj -scheme AdMatai -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 GRADLE="$(which gradle)" JAVA_HOME="$JAVA_HOME" build
           DEVICE=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b

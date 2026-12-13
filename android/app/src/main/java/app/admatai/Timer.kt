@@ -14,8 +14,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class Phase { IDLE, RUNNING, RELEASED }
-
 /** The single source of truth for the app, the widget and the receivers. */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)
