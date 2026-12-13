@@ -38,50 +38,37 @@ wait $recording || true
 adb pull /sdcard/app.mp4 screens/android-app.mp4 || true
 
 # The widget on the real home screen: pin it, tap it, watch it count.
-tap() { # tap the first element whose text matches the pattern
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null || adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
-  local xy
-  xy=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -iE "text=\"($1)" | head -1 |
-    sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
-    awk '{ print int(($1+$3)/2), int(($2+$4)/2) }' || true)
-  [ -n "$xy" ] && adb shell input tap $xy
-}
+# This workflow always runs a fresh Pixel 6 at 1080x2400. Animated widgets
+# keep UIAutomator busy, so use the launcher's known button and first slot.
 adb shell am force-stop app.admatai
 adb shell am start -W -n app.admatai/.MainActivity --es demo pin
 sleep 5
 adb exec-out screencap -p > screens/android-widget-add.png
-if tap "add automatically|add to home|add$"; then
-  adb shell input keyevent KEYCODE_HOME
-  sleep 6
-  adb exec-out screencap -p > screens/android-widget-idle.png
-  adb shell dumpsys appwidget | grep -A3 "app.admatai" > screens/widget.txt || true
-  # A widget tap is a root click: find the widget by its bounds in the launcher and tap its center.
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null || adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
-  xy=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'resource-id="app.admatai:id/scene"' | head -1 |
-    sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
-    awk '{ print int(($1+$3)/2), int(($2+$4)/2) }' || true)
-  if [ -n "$xy" ]; then
-    adb shell input tap $xy
-    sleep 1.5
-    adb exec-out screencap -p > screens/android-widget-popup.png
-    sleep 6
-    adb exec-out screencap -p > screens/android-widget-running.png
-    adb shell am start -W -n app.admatai/.MainActivity --es demo running
-    sleep 2
-    adb shell input keyevent KEYCODE_HOME
-    sleep 2
-    adb exec-out screencap -p > screens/android-widget-water.png
-    sleep 0.93
-    adb exec-out screencap -p > screens/android-widget-wave.png
-    adb shell screenrecord --size 720x1560 --time-limit 6 /sdcard/widget.mp4 || true
-    adb pull /sdcard/widget.mp4 screens/widget.mp4 || true
-    adb shell cmd statusbar expand-notifications
-    sleep 2
-    adb exec-out screencap -p > screens/android-notification.png
-    adb shell cmd statusbar collapse
-  fi
-else
-  echo "Could not find the launcher's add button" >&2
-fi
+adb shell input tap 804 2195
+sleep 3
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+adb exec-out screencap -p > screens/android-widget-idle.png
+adb shell dumpsys appwidget > screens/widget.txt
+grep -q 'provider=ProviderId.*app.admatai' screens/widget.txt
+adb shell input tap 216 524
+sleep 1.5
+adb exec-out screencap -p > screens/android-widget-popup.png
+sleep 4
+adb exec-out screencap -p > screens/android-widget-running.png
+adb shell run-as app.admatai cat shared_prefs/state.xml | grep -Eq 'name="start" value="[1-9]'
+adb shell am start -W -n app.admatai/.MainActivity --es demo running
+sleep 2
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+adb exec-out screencap -p > screens/android-widget-water.png
+sleep 0.93
+adb exec-out screencap -p > screens/android-widget-wave.png
+adb shell screenrecord --size 720x1560 --time-limit 6 /sdcard/widget.mp4 || true
+adb pull /sdcard/widget.mp4 screens/widget.mp4 || true
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb exec-out screencap -p > screens/android-notification.png
+adb shell cmd statusbar collapse
 adb logcat -d -b crash > screens/crash.txt
 if grep -q "app.admatai" screens/crash.txt; then cat screens/crash.txt; exit 1; fi

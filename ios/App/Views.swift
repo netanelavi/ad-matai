@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import WidgetKit
 
@@ -17,6 +18,7 @@ struct RootView: View {
                 theme.background.ignoresSafeArea()
                 if state.customId == nil || settings {
                     SettingsView(state: $state, onClose: { settings = false }, onFontChange: { fontVersion += 1 })
+                        .onAppear { settings = true }
                 } else {
                     main(at: max(timeline.date, Date()))
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -284,21 +286,32 @@ private struct SettingsView: View {
     @State private var note = ""
     @State private var version = 0
     @State private var entered = false
+    @State private var phrases = Dictionary(uniqueKeysWithValues: content.customs.map { ($0.id,content.line("choice",$0.id)) })
+    private static let cast = ["hotdog","fish","steak","dj"].map { name in
+        UIImage(contentsOfFile: Bundle.main.bundleURL.appendingPathComponent("themes/tablecloth/"+name+".png").path) ?? UIImage()
+    }
 
     var body: some View {
         let firstRun = state.customId == nil
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing: 10) {
                 Text(content.text(firstRun ? "who" : "settings")).font(theme.face(30))
+                if let custom = content.custom(state.customId) {
+                    Text(content.text("wait")+"  ·  "+content.durationLabel(TimerState.minutes(custom)))
+                        .font(theme.face(17)).foregroundStyle(theme.accent)
+                } else {
+                    Text(content.text("choose")).font(theme.face(17)).foregroundStyle(theme.accent)
+                }
+                if state.phase() == .running { Text(content.text("next")).font(theme.face(14)) }
                 ForEach(Array(content.customs.enumerated()), id: \.element.id) { index, custom in
-                    card(custom, [theme.meat, theme.dairy, theme.surface][index % 3])
+                    card(custom, index)
                         .offset(x: entered ? 0 : 420)
                         .animation(.spring(duration: 0.6, bounce: 0.4).delay(Double(index) * 0.11), value: entered)
                 }
                 if !firstRun, let custom = content.custom(state.customId) {
-                    Text(content.text("wait")).font(theme.face(16)).foregroundStyle(theme.inkSoft)
                     choices(content.durations.map { content.durationLabel($0) },
                             content.durations.firstIndex(of: TimerState.minutes(custom))) { i in
+                        note = ""
                         let minutes = content.durations[i]
                         if minutes == 360 && TimerState.minutes(custom) != 360 {
                             note = content.line("switchedToSix", custom.id)
@@ -315,11 +328,13 @@ private struct SettingsView: View {
                     Toggle(content.text("alerts"), isOn: Binding(
                         get: { Shared.defaults.object(forKey: "alerts") as? Bool ?? true },
                         set: { enabled in
+                            note = content.text(enabled ? "alertsOn" : "alertsOff")
                             Shared.defaults.set(enabled,forKey:"alerts")
                             version += 1
                             Task { await TimerControl.scheduleAlert(state) }
                         }
                     )).font(theme.face(17))
+                    Text(content.text("pinNote")).font(theme.face(15)).foregroundStyle(theme.accent)
                     Text(content.text("pinHelp")).font(theme.face(15)).multilineTextAlignment(.center)
                     if !note.isEmpty { Text(note).font(theme.face(17)).foregroundStyle(theme.accent) }
                     Button(action: onClose) { PillLabel(text: content.text("close")) }.buttonStyle(Squishy())
@@ -330,6 +345,11 @@ private struct SettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .foregroundStyle(theme.ink)
+        .background {
+            Cloth(base:theme.background)
+                .overlay(LinearGradient(colors:[theme.dairy.opacity(0.32),theme.background.opacity(0.84)],startPoint:.top,endPoint:.bottom))
+                .ignoresSafeArea()
+        }
         .onAppear { entered = true }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.font]) { result in
             guard case .success(let url) = result else { return }
@@ -338,30 +358,40 @@ private struct SettingsView: View {
         }
     }
 
-    private func card(_ custom: Custom, _ fill: Color) -> some View {
+    private func card(_ custom: Custom, _ index: Int) -> some View {
         let chosen = custom.id == state.customId
+        let fill = [theme.meat,theme.dairy,theme.surface,theme.foam][index%4]
+        let message = phrases[custom.id] ?? ""
         return Button {
-            state.customId = custom.id
+            withAnimation(.spring(duration:0.44,bounce:0.37)) {
+                phrases[custom.id] = content.line("choice",custom.id,previous:message)
+                state.customId = custom.id
+                note = ""
+            }
             state.save()
             WidgetCenter.shared.reloadAllTimelines()
         } label: {
-            HStack {
-                Mascot(customId: custom.id, size: 46)
-                Spacer()
-                VStack {
-                    Text(custom.name).font(theme.face(28))
-                    Text(content.durationLabel(TimerState.minutes(custom)))
-                        .font(theme.face(15)).foregroundStyle(theme.inkSoft)
+            HStack(spacing:10) {
+                TimelineView(.animation(minimumInterval:1.0/30)) { stamp in
+                    let t = stamp.date.timeIntervalSinceReferenceDate*1.75 + Double(index)
+                    Image(uiImage:Self.cast[index%4]).resizable().scaledToFit()
+                        .frame(width:72,height:72).scaleEffect(chosen ? 1.13 : 0.94)
+                        .rotationEffect(.degrees(sin(t)*5)).offset(y:sin(t)*3)
                 }
-                Spacer()
+                VStack(alignment:.leading,spacing:4) {
+                    HStack {
+                        Text(custom.name).font(theme.face(21))
+                        Spacer()
+                        Text(content.durationLabel(TimerState.minutes(custom))).font(theme.face(14)).foregroundStyle(theme.accent)
+                    }
+                    Text(message).font(theme.face(13)).foregroundStyle(theme.inkSoft)
+                        .lineLimit(2).minimumScaleFactor(0.85).id(message).transition(.push(from:.bottom))
+                }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 14)
-            .background(fill, in: RoundedRectangle(cornerRadius: theme.corner))
-            .overlay(RoundedRectangle(cornerRadius: theme.corner)
-                .stroke(chosen ? theme.accent : theme.ink, lineWidth: chosen ? 6 : 2))
-        }
-        .buttonStyle(Squishy())
+            .padding(.horizontal,14).padding(.vertical,7)
+            .background(LinearGradient(colors:[fill.opacity(0.72),theme.background.opacity(0.90)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:28))
+            .overlay(RoundedRectangle(cornerRadius:28).stroke(chosen ? theme.accent : theme.ink.opacity(0.44),lineWidth:chosen ? 3 : 1))
+        }.buttonStyle(Squishy())
     }
 
     private func choices(_ names: [String], _ selected: Int?, _ pick: @escaping (Int) -> Void) -> some View {

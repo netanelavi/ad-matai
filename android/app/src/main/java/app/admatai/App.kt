@@ -113,7 +113,7 @@ private class Look(context: Context) {
 fun App(version: Int) {
     val context = LocalContext.current
     var changes by remember { mutableIntStateOf(0) }
-    var settings by remember(version) { mutableStateOf(opensSettings(context)) }
+    var settings by remember { mutableStateOf(opensSettings(context)) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val look = remember(changes) { Look(context) }
     LaunchedEffect(Unit) {
@@ -131,7 +131,7 @@ fun App(version: Int) {
         Box(Modifier.fillMaxSize().background(look.background)) {
             if (firstRun || settings) {
                 if (!firstRun) BackHandler { settings = false }
-                Settings(look, firstRun, onClose = { settings = false }) { changes++ }
+                Settings(look, firstRun, onClose = { settings = false }) { settings = true; changes++ }
             } else {
                 Disco(look, now, phase) {
                     if (phase == Phase.RUNNING) Timer.cancel(context) else Timer.start(context)
@@ -419,15 +419,36 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
     val content = look.content
     var note by remember { mutableStateOf("") }
     val current = content.custom(store.customId)
+    var reaction by remember { mutableStateOf("") }
+    val bounce = loop(3.6f) * 6.283185f
+    Canvas(Modifier.fillMaxSize()) {
+        drawIntoCanvas {
+            Scene.cloth(it.nativeCanvas,size.width,size.height,look.theme.background,look.theme,34.dp.toPx())
+        }
+        drawRect(Brush.verticalGradient(listOf(look.dairy.copy(.32f),look.background.copy(.84f))))
+        for(i in 0..10) {
+            val x = size.width * (i*.618f%1)
+            val y = size.height*(1-(bounce/6.283185f+i*.173f)%1)
+            drawCircle(look.ink.copy(.18f),(4+i%4*3).dp.toPx(),Offset(x,y),style=Stroke(1.dp.toPx()))
+        }
+    }
     Column(
         Modifier.safeDrawingPadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Label(look, content.text(if (firstRun) "who" else "settings"), 30)
+        Label(look,if(current==null) content.text("choose") else content.text("wait")+"  ·  "+content.durationLabel(store.minutes(current)),17,color=look.accent)
+        if (store.phase()==Phase.RUNNING) Label(look,content.text("next"),14)
         content.customs.forEachIndexed { index, custom ->
-            val fill = listOf(look.meat, look.dairy, look.surface)[index % 3]
+            val fill = listOf(look.meat, look.dairy,look.surface,Color(look.theme.foam))[index%4]
+            val character = remember(index) {
+                val file = listOf("hotdog","fish","steak","dj")[index%4]
+                context.assets.open("tablecloth/$file.png").use { android.graphics.BitmapFactory.decodeStream(it).asImageBitmap() }
+            }
+            val phrase = remember(custom.id) { content.line("choice", custom.id) }
             val chosen = custom.id == store.customId
+            val scale by animateFloatAsState(if(chosen) 1.13f else .94f,spring(.42f,220f),label="pick")
             val enter = remember { Animatable(1f) }
             LaunchedEffect(Unit) {
                 delay(index * 110L)
@@ -435,33 +456,42 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
             }
             Row(
                 Modifier.fillMaxWidth().offset(x = (420 * enter.value).dp)
-                    .clip(RoundedCornerShape(look.theme.corner.dp)).background(fill)
-                    .border(if (chosen) 6.dp else 2.dp, if (chosen) look.accent else look.ink,
+                    .clip(RoundedCornerShape(look.theme.corner.dp))
+                    .background(Brush.linearGradient(listOf(fill.copy(.72f),look.background.copy(.90f))))
+                    .border(if (chosen) 3.dp else 1.dp, if (chosen) look.accent else look.ink.copy(.44f),
                         RoundedCornerShape(look.theme.corner.dp))
                     .clickable {
+                        reaction = content.line("choice",custom.id,if(chosen && reaction.isNotEmpty()) reaction else phrase)
+                        note = ""
                         store.customId = custom.id
                         TimerWidget.updateAll(context)
                         onChange()
                     }
-                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                    .padding(horizontal=14.dp,vertical=7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Mascot(look, 46, custom.id)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Label(look, custom.name, 28)
-                    Label(look, content.durationLabel(store.minutes(custom)), 15, color = look.inkSoft)
+                Image(character,null,Modifier.size(72.dp).scale(scale)
+                    .offset(y=(sin(bounce+index)*3).dp).rotate(sin(bounce+index)*5))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Label(look,custom.name,21)
+                        Spacer(Modifier.weight(1f))
+                        Label(look,content.durationLabel(store.minutes(custom)),14,color=look.accent)
+                    }
+                    val quote = if(chosen && reaction.isNotEmpty()) reaction else phrase
+                    AnimatedContent(targetState=quote,label="reaction") { Label(look,it,13,color=look.inkSoft) }
                 }
             }
         }
         if (firstRun || current == null) return@Column
-        Label(look, content.text("wait"), 16, color = look.inkSoft)
         Choices(
             look,
             content.durations.map { content.durationLabel(it) },
             content.durations.indexOf(store.minutes(current)),
         ) {
             val minutes = content.durations[it]
+            note = ""
             if (minutes == 360 && store.minutes(current) != 360) note = content.line("switchedToSix", current.id)
             store.setMinutes(current, minutes)
             onChange()
@@ -478,10 +508,12 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
         }
         Squishy(look,content.text("alerts") + if(store.alerts) " ✓" else " ○",look.surface,look.ink,16) {
             store.alerts = !store.alerts
+            note = content.text(if(store.alerts) "alertsOn" else "alertsOff")
             if (store.alerts && android.os.Build.VERSION.SDK_INT >= 33)
                 (context as? Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),1)
             onChange()
         }
+        Label(look,content.text("pinNote"),14,color=look.inkSoft)
         Squishy(look,content.text("pin"),look.surface,look.ink,16) {
             val manager = android.appwidget.AppWidgetManager.getInstance(context)
             if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(
