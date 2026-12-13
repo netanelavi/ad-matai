@@ -8,6 +8,7 @@ import java.io.File
 
 /** Everything visual comes from themes/<id>/theme.json. Code holds no colors of its own. */
 class Theme private constructor(private val json: JSONObject, private val dir: String) {
+    val foam = color("foam")
     val meat = color("meat")
     val dairy = color("dairy")
     val background = color("background")
@@ -34,8 +35,6 @@ class Theme private constructor(private val json: JSONObject, private val dir: S
 
     /** The user's own font file if one was picked, otherwise the theme font. */
     fun typeface(context: Context, weight: Int = 800): Typeface {
-        val own = userFont(context)
-        if (own.exists()) Typeface.Builder(own).build()?.let { return it }
         return Typeface.Builder(context.assets, "$dir/${json.getString("font")}")
             .setFontVariationSettings("'wght' $weight")
             .build() ?: Typeface.DEFAULT_BOLD

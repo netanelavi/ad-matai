@@ -20,7 +20,7 @@ struct RootView: View {
                 } else {
                     main(at: max(timeline.date, Date()))
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
-                    Button { settings = true } label: { Text("⚙️").font(.title) }.padding(18)
+                    Button { settings = true } label: { Image(systemName: "gearshape.fill").font(.title2).padding(12).background(theme.background.opacity(0.22), in: Circle()) }.padding(12)
                 }
             }
             .animation(.spring(duration: 0.45, bounce: 0.35), value: state.phase(at: Date()))
@@ -35,10 +35,9 @@ struct RootView: View {
     }
 
     @ViewBuilder private func main(at now: Date) -> some View {
-        switch state.phase(at: now) {
-        case .idle: HomeView(customId: state.customId) { run(TimerControl.start) }
-        case .running: RunningView(state: state, now: now) { run(TimerControl.cancel) }
-        case .released: ReleasedView(customId: state.customId) { run(TimerControl.cancel) }
+        Disco(state: state, now: now) {
+            if state.phase() == .running { run(TimerControl.cancel) }
+            else { run(TimerControl.start) }
         }
     }
 
@@ -47,44 +46,6 @@ struct RootView: View {
             await action()
             state = TimerState.load()
         }
-    }
-}
-
-/// Drives the wave: a 0...1 value that loops.
-private struct Flowing: View {
-    let fraction: Double
-
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            let seconds = theme.wave.seconds
-            let shift = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: seconds) / seconds
-            Liquid(fraction: fraction, shift: shift)
-        }
-    }
-}
-
-/// Food drifting up behind the screen, taken from the theme.
-private struct Floaters: View {
-    let side: String
-    var count = 9
-
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            GeometryReader { space in
-                let t = timeline.date.timeIntervalSinceReferenceDate / 9
-                let icons = theme.floaters[side] ?? []
-                ForEach(0..<(icons.isEmpty ? 0 : count), id: \.self) { i in
-                    let rise = (t + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
-                    Text(icons[i % icons.count])
-                        .font(.system(size: Double(22 + (i % 3) * 9)))
-                        .rotationEffect(.degrees(rise * (i % 2 == 0 ? 360 : -360)))
-                        .opacity(0.55)
-                        .position(x: space.size.width * (0.05 + (Double(i) * 0.381).truncatingRemainder(dividingBy: 0.9)),
-                                  y: space.size.height * (1.05 - 1.15 * rise))
-                }
-            }
-        }
-        .allowsHitTesting(false)
     }
 }
 
@@ -166,127 +127,133 @@ private struct PillLabel: View {
     }
 }
 
-private struct HomeView: View {
-    let customId: String?
-    let onStart: () -> Void
-    @State private var breathe = false
-    @State private var said: String?
-
-    var body: some View {
-        ZStack {
-            Liquid(fraction: 0).ignoresSafeArea()
-            Floaters(side: "meat")
-            VStack {
-                Spacer()
-                Text(content.text("appName")).font(theme.face(34))
-                Spacer()
-                Mascot(customId: customId, size: 90) { said = content.line("poke", customId, previous: said) }
-                if let said {
-                    Text(said).font(theme.face(20))
-                } else {
-                    Ticker(moment: "idle", customId: customId, size: 20)
-                }
-                Spacer()
-                Button(action: onStart) {
-                    Text(content.text("start"))
-                        .font(theme.face(34))
-                        .foregroundStyle(theme.onAccent)
-                        .frame(width: 240, height: 240)
-                        .background(theme.accent, in: Circle())
-                        .overlay(Circle().stroke(theme.ink, lineWidth: 8))
-                        .shadow(color: theme.background, radius: 0, y: 10)
-                }
-                .buttonStyle(Squishy())
-                .scaleEffect(breathe ? 1.03 : 1)
-                Spacer()
-            }
-        }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { breathe = true }
-        }
-    }
-}
-
-private struct RunningView: View {
+private struct Disco: View {
     let state: TimerState
     let now: Date
-    let onCancel: () -> Void
-    @State private var said: String?
-    @State private var stageLine = ""
+    let action: () -> Void
+    @State private var impact = Impact()
     @State private var confirm = false
-    @State private var nudge = 0
-
-    var body: some View {
-        let left = max(Int(state.end.timeIntervalSince(now)), 0)
-        let stage = content.stage(state.fraction(at: now))
-        let line = said ?? (state.fraction(at: now) < 0.05 ? state.startLine : stageLine)
-        VStack(spacing: 18) {
-            Text(content.text("running")).font(theme.face(30))
-            ZStack {
-                Flowing(fraction: max(state.fraction(at: now), 0.06))
-                VStack {
-                    Text(String(format: "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60))
-                        .font(theme.face(54)).monospacedDigit()
-                        .environment(\.layoutDirection, .leftToRight)
-                    Text(content.text("until") + " " + state.end.clock).font(theme.face(18))
-                }
-                .shadow(color: theme.background, radius: 4, y: 2)
-            }
-            .aspectRatio(1, contentMode: .fit)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(theme.ink, lineWidth: 8))
-            HStack(spacing: 12) {
-                Mascot(customId: state.customId, size: 50, nudge: nudge) {
-                    said = content.line("poke", state.customId, previous: said)
-                }
-                Text(line)
-                    .font(theme.face(18))
-                    .multilineTextAlignment(.center)
-                    .padding(14)
-                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 22))
-                    .id(line)
-                    .transition(.scale.combined(with: .opacity))
-            }
-            .animation(.spring(duration: 0.4, bounce: 0.5), value: line)
-            Button {
-                said = content.line("ask", state.customId, previous: said)
-                nudge += 1
-            } label: {
-                PillLabel(text: content.text("ask"), size: 24)
-            }
-            .buttonStyle(Squishy())
-            Button { if confirm { onCancel() } else { confirm = true } } label: {
-                Text(content.text(confirm ? "cancelConfirm" : "cancel"))
-                    .font(theme.face(15)).foregroundStyle(theme.inkSoft)
-            }
-        }
-        .padding(24)
-        .frame(maxHeight: .infinity)
-        .background(Floaters(side: "meat", count: 6))
-        .onChange(of: stage, initial: true) { _, new in stageLine = content.line(new, state.customId) }
+    @State private var joke = ""
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private var running: Bool { state.phase(at: now) == .running }
+    private var done: Bool { state.phase(at: now) == .released }
+    private var progress: Double { running ? state.fraction(at: now) : (done ? 1 : 0) }
+    private var status: String {
+        if done { return content.text("releasedSub") }
+        if running { return content.text("until") + " " + state.end.clock }
+        guard let custom = content.custom(state.customId) else { return "" }
+        return content.durationLabel(TimerState.minutes(custom))
     }
-}
-
-private struct ReleasedView: View {
-    let customId: String?
-    let onAgain: () -> Void
-    @State private var line = ""
+    private var clock: String {
+        if !running { return content.text(done ? "releasedTitle" : "ready") }
+        let left = max(0, Int(ceil(state.end.timeIntervalSince(now))))
+        return String(format: "%d:%02d:%02d",left/3600,left/60%60,left%60)
+    }
+    private var moment: String { running ? content.stage(progress) : (done ? "released" : "idle") }
 
     var body: some View {
-        ZStack {
-            Liquid(fraction: 1).ignoresSafeArea()
-            Confetti().ignoresSafeArea()
-            Floaters(side: "dairy", count: 14)
-            VStack(spacing: 24) {
-                Text(content.text("releasedTitle")).font(theme.face(80))
-                Mascot(customId: customId, size: 110)
-                Text(line).font(theme.face(24)).multilineTextAlignment(.center)
-                Text(content.text("releasedSub")).font(theme.face(18))
-                Button(action: onAgain) { PillLabel(text: content.text("again")) }.buttonStyle(Squishy())
+        GeometryReader { geo in
+            let d: CGFloat = min(geo.size.width*0.94,geo.size.height*0.53,420)
+            ZStack {
+                ocean.ignoresSafeArea()
+                if done && !reduced { Confetti().ignoresSafeArea().allowsHitTesting(false) }
+                VStack(spacing: 0) {
+                    Spacer()
+                    Text(content.text("appName")).font(theme.face(34))
+                    Text(status).font(theme.face(17))
+                    Spacer()
+                    dial(d)
+                    Spacer()
+                    Group {
+                        if !joke.isEmpty { Text(joke).font(theme.face(18)) }
+                        else if running && now.timeIntervalSince(state.start)<4 { Text(state.startLine).font(theme.face(18)) }
+                        else { Ticker(moment: moment, customId: state.customId, size: 18).id(moment) }
+                    }
+                    .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.76)
+                    .padding(.horizontal,24).frame(height: 70)
+                    Spacer()
+                    Button {
+                        if running && !confirm { confirm = true } else { confirm = false; action() }
+                    } label: {
+                        Text(content.text(confirm ? "cancelConfirm" : (running ? "cancel" : "start")))
+                            .font(theme.face(running ? 18 : 24))
+                            .foregroundStyle(running ? theme.ink : theme.onAccent)
+                            .padding(.vertical,14).frame(width:min(geo.size.width*0.81,320))
+                            .background(running ? theme.surface.opacity(0.72) : theme.accent,in: Capsule())
+                            .overlay(Capsule().stroke(theme.ink.opacity(0.54),lineWidth:1))
+                    }.buttonStyle(Squishy())
+                    Spacer()
+                }
+                .shadow(color:theme.background.opacity(0.46),radius:4,y:3)
             }
-            .padding(24)
+            .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { value in
+                impact = Impact(x: value.location.x / geo.size.width, date: Date())
+            })
         }
-        .onAppear { line = content.line("released", customId) }
+        .task(id: confirm) {
+            if confirm { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { confirm = false } }
+        }
+        .task(id: joke) {
+            if !joke.isEmpty { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { joke = "" } }
+        }
+        .onChange(of: moment) { _,_ in joke = ""; confirm = false }
+    }
+
+    private var ocean: some View {
+        TimelineView(.animation(minimumInterval: 1.0/60,paused: reduced)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate / theme.wave.seconds
+            let shift = t.truncatingRemainder(dividingBy: 1)
+            Liquid(fraction: running ? min(0.965,max(0.035,progress)) : progress,
+                   shift: shift,impact: impact,age: timeline.date.timeIntervalSince(impact.date))
+                .overlay(LinearGradient(colors:[theme.background.opacity(0.23),theme.background.opacity(0),theme.background.opacity(0.72)],startPoint:.top,endPoint:.bottom))
+                .overlay {
+                    Canvas { ctx,size in
+                        for i in 0..<9 {
+                            let x = size.width * (i%2 == 0 ? 0.055 : 0.945)
+                            let y = size.height * (1-(shift + Double(i)*0.137).truncatingRemainder(dividingBy: 1))
+                            let r = Double(5+i%3*4)
+                            ctx.stroke(Path(ellipseIn: CGRect(x:x-r,y:y-r,width:r*2,height:r*2)),with:.color(theme.ink.opacity(0.55)))
+                            ctx.fill(Path(ellipseIn: CGRect(x:x-r/2,y:y-r/2,width:r/3,height:r/3)),with:.color(theme.ink))
+                        }
+                    }
+                }
+        }
+    }
+
+    private func dial(_ d: CGFloat) -> some View {
+        TimelineView(.animation(minimumInterval: 1.0/60,paused: reduced)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate * 2.24
+            ZStack {
+                Canvas { ctx,size in
+                    let r: Double = size.width/2
+                    for i in 0..<80 {
+                        let a = Double(i)*Double.pi/40 - Double.pi/2
+                        let len = 0.035+0.052*abs(sin(t*2+Double(i)*0.47))
+                        func point(_ v: Double) -> CGPoint {
+                            CGPoint(x:r+r*v*cos(a),y:r+r*v*sin(a))
+                        }
+                        var path = Path()
+                        path.move(to:point(0.875))
+                        path.addLine(to:point(0.875+len))
+                        let tint = Double(i)<progress*80 ? theme.foam : theme.ink.opacity(0.6)
+                        ctx.stroke(path,with:.color(tint),style:StrokeStyle(lineWidth:r*0.015,lineCap:.round))
+                    }
+                }
+                Circle().fill(LinearGradient(colors:[theme.ink.opacity(0.36),theme.ink.opacity(0.04),theme.background.opacity(0.42)],startPoint:.top,endPoint:.bottom))
+                    .overlay(Circle().stroke(LinearGradient(colors:[theme.ink,theme.ink.opacity(0.26),theme.foam,theme.ink],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:d*0.018))
+                    .overlay(Circle().inset(by:d*0.02).stroke(theme.ink.opacity(0.65),lineWidth:1))
+                    .frame(width:d*0.83)
+                Circle().trim(from:0.59,to:0.68).stroke(theme.ink,style:StrokeStyle(lineWidth:4,lineCap:.round))
+                    .frame(width:d*0.76).rotationEffect(.degrees(6*sin(t)))
+                FoodArt(milk:done).frame(width:d*0.49,height:d*0.49)
+                    .rotationEffect(.degrees(7*sin(t)))
+                    .offset(y:d*(-0.146+0.017*sin(t*2)))
+                    .id(done).transition(.scale.combined(with:.opacity))
+                    .onTapGesture { joke = content.line(running ? "ask" : "poke",state.customId,previous:joke) }
+                Text(clock).font(theme.face(d*(running ? 0.134 : 0.105))).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7).frame(width:d*0.68).offset(y:d*0.19)
+            }.frame(width:d,height:d)
+        }
     }
 }
 
@@ -339,17 +306,21 @@ private struct SettingsView: View {
                         TimerState.setMinutes(minutes, custom)
                         version += 1
                     }
-                    Button { picking = true } label: {
-                        Text(content.text("font")).font(theme.face(17))
-                            .padding(.horizontal, 20).padding(.vertical, 12)
-                            .background(theme.surface, in: Capsule())
+                    if custom.id == "other" {
+                        Stepper(content.durationLabel(TimerState.minutes(custom)),value: Binding(
+                            get: { TimerState.minutes(custom) },
+                            set: { TimerState.setMinutes($0,custom); version += 1 }
+                        ),in: 1...1440).font(theme.face(16))
                     }
-                    .buttonStyle(Squishy())
-                    Button(content.text("fontReset")) {
-                        try? FileManager.default.removeItem(at: Theme.userFontURL)
-                        fontChanged()
-                    }
-                    .font(theme.face(15)).foregroundStyle(theme.inkSoft)
+                    Toggle(content.text("alerts"), isOn: Binding(
+                        get: { Shared.defaults.object(forKey: "alerts") as? Bool ?? true },
+                        set: { enabled in
+                            Shared.defaults.set(enabled,forKey:"alerts")
+                            version += 1
+                            Task { await TimerControl.scheduleAlert(state) }
+                        }
+                    )).font(theme.face(17))
+                    Text(content.text("pinHelp")).font(theme.face(15)).multilineTextAlignment(.center)
                     if !note.isEmpty { Text(note).font(theme.face(17)).foregroundStyle(theme.accent) }
                     Button(action: onClose) { PillLabel(text: content.text("close")) }.buttonStyle(Squishy())
                 }

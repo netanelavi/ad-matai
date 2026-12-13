@@ -17,6 +17,7 @@ struct Theme: Decodable {
 
     static let shared: Theme = Bundle.main.json("themes/tablecloth/theme")
 
+    var foam: Color { color("foam") }
     var meat: Color { color("meat") }
     var dairy: Color { color("dairy") }
     var background: Color { color("background") }
@@ -41,7 +42,7 @@ struct Theme: Decodable {
     /// The user's own font file if one was picked, otherwise the theme font.
     func face(_ size: Double) -> Font {
         let themeFont = Bundle.main.bundleURL.appendingPathComponent("themes/tablecloth/\(font)")
-        let name = Theme.register(Theme.userFontURL) ?? Theme.register(themeFont)
+        let name = Theme.register(themeFont)
         guard let name else { return .system(size: size, weight: .heavy, design: .rounded) }
         return .custom(name, fixedSize: size).weight(.heavy)
     }

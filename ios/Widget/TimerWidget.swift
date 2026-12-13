@@ -75,14 +75,12 @@ struct TimerWidgetView: View {
             switch phase {
             case .idle: idle
             case .running:
-                label(theme.mascot(entry.state.customId) + " " + content.text("running"), 13)
-                countdown.font(theme.face(family == .systemSmall ? 30 : 44))
+                FoodArt(milk: false).frame(height: 35)
+                countdown.font(theme.face(family == .systemSmall ? 25 : 40))
                 label(content.text("until") + " " + entry.state.end.clock, 13)
                 label(entry.line, 11)
             case .released:
-                label(theme.mascot(entry.state.customId), 30)
-                label(content.text("releasedTitle"), 32)
-                label(entry.line, 12)
+                idle
             }
         }
         .foregroundStyle(theme.ink)
@@ -91,19 +89,27 @@ struct TimerWidgetView: View {
 
     @ViewBuilder private var idle: some View {
         if content.custom(entry.state.customId) == nil {
-            label(content.text("who"), 13)
             ForEach(content.customs) { custom in
-                Button(intent: PickCustomIntent(custom.id)) { pill(theme.mascot(custom.id) + " " + custom.name, 13) }
+                Button(intent: PickCustomIntent(custom.id)) { pill(custom.name, 11) }
                     .buttonStyle(.plain)
             }
         } else {
-            label(theme.mascot(entry.state.customId), 34)
             if Shared.isShared {
-                Button(intent: StartLiveTimerIntent()) { pill(content.text("start"), 18) }.buttonStyle(.plain)
+                Button(intent: StartLiveTimerIntent()) { startFace }.buttonStyle(.plain)
             } else {
-                Button(intent: StartTimerIntent()) { pill(content.text("start"), 18) }.buttonStyle(.plain)
+                Button(intent: StartTimerIntent()) { startFace }.buttonStyle(.plain)
             }
         }
+    }
+
+    private var startFace: some View {
+        VStack(spacing: 3) {
+            FoodArt(milk: phase == .released).frame(height: 62)
+            if phase == .released { label(content.text("releasedTitle"), 15) }
+            pill(content.text("start"), 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
     }
 
     private var countdown: some View {

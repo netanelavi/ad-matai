@@ -1,6 +1,16 @@
 package app.admatai
 
 import android.app.Activity
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.runtime.withFrameNanos
+import kotlin.math.*
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -123,22 +133,12 @@ fun App(version: Int) {
                 if (!firstRun) BackHandler { settings = false }
                 Settings(look, firstRun, onClose = { settings = false }) { changes++ }
             } else {
-                AnimatedContent(
-                    targetState = phase,
-                    transitionSpec = {
-                        (fadeIn(tween(350)) + scaleIn(tween(350), initialScale = 0.9f)) togetherWith
-                            (fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 1.1f))
-                    },
-                    label = "main",
-                ) { target ->
-                    when (target) {
-                        Phase.IDLE -> Home(look) { Timer.start(context); changes++ }
-                        Phase.RUNNING -> Running(look, now) { Timer.cancel(context); changes++ }
-                        Phase.RELEASED -> Released(look) { Timer.cancel(context); changes++ }
-                    }
+                Disco(look, now, phase) {
+                    if (phase == Phase.RUNNING) Timer.cancel(context) else Timer.start(context)
+                    changes++
                 }
                 Label(
-                    look, "⚙️", 26,
+                    look, "⚙︎", 28,
                     Modifier.safeDrawingPadding().align(Alignment.TopEnd)
                         .clickable { settings = true }.padding(18.dp),
                 )
@@ -196,15 +196,54 @@ private fun loop(seconds: Float, reverse: Boolean = false): Float {
 }
 
 @Composable
-private fun Liquid(look: Look, fraction: Float, modifier: Modifier) {
-    val shift = loop(look.theme.waveSeconds)
+private fun Sea(look: Look, level: Float) {
     val density = LocalDensity.current.density
-    Canvas(modifier) {
+    val h = remember { FloatArray(97) }
+    val v = remember { FloatArray(97) }
+    var tick by remember { mutableLongStateOf(0L) }
+    fun splash(index: Int, force: Float) {
+        for (j in -4..4) {
+            val i = (index+j).coerceIn(1,95)
+            v[i] = (v[i]+force*density*(1-abs(j)/5f)).coerceIn(-18*density,18*density)
+        }
+    }
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        var debt = 0.0
+        var drop = -1
+        while (true) {
+            val now = withFrameNanos { it }
+            debt += min(.08, (now-last)/1e9)
+            last = now
+            val phase = (now/1e9/look.theme.waveSeconds) % 1
+            val n = floor((phase-.8)*7).toInt()
+            if (n != drop) { splash((((-n+14)%7+.5)*96/7).toInt(), 4f); drop=n }
+            while (debt >= 1.0/120) {
+                for (i in 1..95) v[i] = (v[i]+.24f*(h[i-1]+h[i+1]-2*h[i])-.003f*h[i])*.979f
+                for (i in 1..95) h[i] = (h[i]+v[i]).coerceIn(-54*density,54*density)
+                h[0]=h[1]; h[96]=h[95]
+                debt -= 1.0/120
+            }
+            tick = now
+        }
+    }
+    val shade = Brush.verticalGradient(listOf(look.background.copy(.23f),look.background.copy(0f),look.background.copy(.72f)))
+    Canvas(Modifier.fillMaxSize().pointerInput(Unit) {
+        detectDragGestures { change, amount ->
+            splash((change.position.x*96/size.width).toInt(),amount.y/density*.45f+amount.x/density*.2f)
+        }
+    }) {
+        val shift = ((tick/1e9/look.theme.waveSeconds)%1).toFloat()
         drawIntoCanvas {
-            it.nativeCanvas.save()
-            it.nativeCanvas.clipRect(0f, 0f, size.width, size.height)
-            Scene.liquid(it.nativeCanvas, size.width, size.height, fraction, shift, look.theme, density)
-            it.nativeCanvas.restore()
+            Scene.liquid(it.nativeCanvas,size.width,size.height,level,shift,look.theme,density,if(level<1) h else null)
+        }
+        drawRect(shade)
+        for(i in 0..8) {
+            val x = size.width * (if(i%2==0) .055f else .945f)
+            val y = size.height * (1-(shift + i*.137f)%1)
+            val radius = (5+i%3*4)*density
+            drawCircle(look.ink.copy(.42f),radius,Offset(x,y),style=Stroke(density))
+            drawCircle(look.ink.copy(.8f),radius*.2f,Offset(x-radius*.4f,y-radius*.4f))
         }
     }
 }
@@ -257,7 +296,7 @@ private fun Floaters(look: Look, side: String, count: Int = 9) {
 /** A line that rolls over every few seconds. */
 @Composable
 private fun Ticker(look: Look, moment: String, size: Int) {
-    var line by remember { mutableStateOf(look.content.line(moment, look.store.customId)) }
+    var line by remember(moment) { mutableStateOf(look.content.line(moment, look.store.customId)) }
     LaunchedEffect(moment) {
         while (true) {
             delay(3500)
@@ -283,88 +322,80 @@ private fun Spread(content: @Composable () -> Unit) = Column(
 ) { content() }
 
 @Composable
-private fun Home(look: Look, onStart: () -> Unit) = Screen {
-    var said by remember { mutableStateOf<String?>(null) }
-    Liquid(look, 0f, Modifier.fillMaxSize())
-    Floaters(look, "meat")
-    Spread {
-        Label(look, look.content.text("appName"), 32)
-        Mascot(look, 90) { said = look.content.line("poke", look.store.customId, said) }
-        val poke = said
-        if (poke == null) Ticker(look, "idle", 20) else Label(look, poke, 20)
-        val source = remember { MutableInteractionSource() }
-        val pressed by source.collectIsPressedAsState()
-        val breathe = loop(1.2f, reverse = true)
-        val scale by animateFloatAsState(
-            if (pressed) 0.85f else 1f, spring(Spring.DampingRatioHighBouncy), label = "press",
-        )
-        Box(
-            Modifier.size(240.dp).scale(scale * (1f + 0.03f * breathe)).clip(CircleShape).background(look.accent)
-                .border(8.dp, look.ink, CircleShape).clickable(source, null, onClick = onStart),
-            contentAlignment = Alignment.Center,
-        ) { Label(look, look.content.text("start"), 34, color = look.onAccent) }
-    }
-}
-
-@Composable
-private fun Running(look: Look, now: Long, onCancel: () -> Unit) = Screen {
+private fun Disco(look: Look, now: Long, phase: Phase, action: () -> Unit) {
+    val context = LocalContext.current
     val store = look.store
-    var line by remember { mutableStateOf<String?>(null) }
-    var confirm by remember { mutableStateOf(false) }
-    var nudge by remember { mutableIntStateOf(0) }
-    val stage = look.content.stage(store.fraction(now))
-    val stageLine = remember(stage) { look.content.line(stage, store.customId) }
-    val left = ((store.end - now) / 1000).coerceAtLeast(0)
-    Floaters(look, "meat", 6)
-    Spread {
-        Label(look, look.content.text("running"), 30)
-        Box(
-            Modifier.fillMaxWidth(0.92f).aspectRatio(1f).clip(CircleShape).border(8.dp, look.ink, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Liquid(look, store.fraction(now).coerceAtLeast(0.06f), Modifier.fillMaxSize())
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Label(look, "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60), 54)
-                Label(look, look.content.text("until") + " " + Timer.clock(store.end), 18)
+    val running = phase == Phase.RUNNING
+    val done = phase == Phase.RELEASED
+    val progress = if (running) store.fraction(now) else if (done) 1f else 0f
+    val water by animateFloatAsState(if (running) progress.coerceIn(.035f,.965f) else progress, tween(760), label="fill")
+    val left = ((store.end-now+999)/1000).coerceAtLeast(0)
+    val time = "%d:%02d:%02d".format(java.util.Locale.US,left/3600,left/60%60,left%60)
+    val custom = look.content.custom(store.customId)
+    val status = when {
+        running -> look.content.text("until")+" "+Timer.clock(store.end)
+        done -> look.content.text("releasedSub")
+        custom != null -> look.content.durationLabel(store.minutes(custom))
+        else -> ""
+    }
+    var confirm by remember(phase) { mutableStateOf(false) }
+    var joke by remember(phase) { mutableStateOf<String?>(null) }
+    LaunchedEffect(joke,confirm) { delay(3800); joke=null; confirm=false }
+    val art = remember(done) {
+        val name = if(done) "milk" else "schnitzel"
+        context.assets.open("tablecloth/$name.png").use { android.graphics.BitmapFactory.decodeStream(it).asImageBitmap() }
+    }
+    val wobble = loop(2.8f)*6.283185f
+    val pop = remember { Animatable(.6f) }
+    LaunchedEffect(phase,joke) {
+        pop.snapTo(if(done) .35f else .87f)
+        pop.animateTo(1f,spring(dampingRatio=.42f,stiffness=170f))
+    }
+    Sea(look,water)
+    if (done) Confetti(look)
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val d = minOf(maxWidth*.94f,maxHeight*.53f,420.dp)
+        Column(Modifier.fillMaxSize().padding(horizontal=12.dp),horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.SpaceEvenly) {
+            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                Label(look,look.content.text("appName"),34)
+                Label(look,status,17)
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Mascot(look, 50, nudge = nudge) { line = look.content.line("poke", store.customId, line) }
-            Spacer(Modifier.width(12.dp))
-            val said = line ?: if (store.fraction(now) < 0.05f) store.startLine else stageLine
-            AnimatedContent(
-                targetState = said,
-                transitionSpec = { scaleIn(spring(Spring.DampingRatioMediumBouncy)) togetherWith fadeOut() },
-                label = "bubble",
-            ) {
-                Box(Modifier.clip(RoundedCornerShape(22.dp)).background(look.surface).padding(14.dp)) {
-                    Label(look, it, 18)
+            Box(Modifier.size(d),contentAlignment=Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val r=size.minDimension/2
+                    val foam=Color(look.theme.foam)
+                    for(i in 0 until 80) {
+                        val angle=i*2*PI/80-PI/2
+                        val dir=Offset(cos(angle).toFloat(),sin(angle).toFloat())
+                        val length=.035f+.052f*abs(sin(wobble*2+i*.47f))
+                        drawLine(if(i<progress*80) foam else look.ink.copy(.58f),center+dir*(r*.875f),
+                            center+dir*(r*(.875f+length)),r*.015f,StrokeCap.Round)
+                    }
+                    drawCircle(Brush.verticalGradient(listOf(look.ink.copy(.36f),look.ink.copy(.04f),look.background.copy(.42f))),r*.83f)
+                    drawCircle(Brush.linearGradient(listOf(look.ink,look.ink.copy(.26f),foam,look.ink)),r*.83f,style=Stroke(r*.036f))
+                    drawCircle(look.ink.copy(.66f),r*.79f,style=Stroke(r*.007f))
+                    drawArc(look.ink,212f+sin(wobble)*6,31f,false,topLeft=center-Offset(r*.76f,r*.76f),
+                        size=androidx.compose.ui.geometry.Size(r*1.52f,r*1.52f),style=Stroke(r*.024f,cap=StrokeCap.Round))
+                }
+                Image(art,null,Modifier.size(d*.49f).offset(y=d*(-.146f+.017f*sin(wobble*2)))
+                    .scale(pop.value).rotate(7*sin(wobble)).clickable { joke=look.content.line(if(running) "ask" else "poke",store.customId,joke) })
+                Label(look,when { running -> time; done -> look.content.text("releasedTitle"); else -> look.content.text("ready") },
+                    (d.value*(if(running) .134f else .105f)/LocalDensity.current.fontScale).toInt(),Modifier.offset(y=d*.19f))
+            }
+            Box(Modifier.height(68.dp).padding(horizontal=12.dp),contentAlignment=Alignment.Center) {
+                val moment=if(running) look.content.stage(progress) else if(done) "released" else "idle"
+                when {
+                    joke!=null -> Label(look,joke.orEmpty(),18)
+                    running && now-store.start<4000 -> Label(look,store.startLine,18)
+                    else -> androidx.compose.runtime.key(moment) { Ticker(look,moment,18) }
                 }
             }
+            Squishy(look,look.content.text(if(confirm) "cancelConfirm" else if(running) "cancel" else "start"),
+                if(running) look.surface.copy(.72f) else look.accent,if(running) look.ink else look.onAccent,if(running) 18 else 24) {
+                if(running && !confirm) confirm=true else action()
+            }
         }
-        Squishy(look, look.content.text("ask"), look.accent, look.onAccent, 24) {
-            line = look.content.line("ask", store.customId, line)
-            nudge++
-        }
-        Label(
-            look, look.content.text(if (confirm) "cancelConfirm" else "cancel"), 15,
-            Modifier.clickable { if (confirm) onCancel() else confirm = true }.padding(8.dp), look.inkSoft,
-        )
-    }
-}
-
-@Composable
-private fun Released(look: Look, onAgain: () -> Unit) = Screen {
-    Liquid(look, 1f, Modifier.fillMaxSize())
-    Confetti(look)
-    Floaters(look, "dairy", 14)
-    val line = remember { look.content.line("released", look.store.customId) }
-    Spread {
-        Label(look, look.content.text("releasedTitle"), 76)
-        Mascot(look, 110)
-        Label(look, line, 24)
-        Label(look, look.content.text("releasedSub"), 18)
-        Squishy(look, look.content.text("again"), look.accent, look.onAccent, onClick = onAgain)
     }
 }
 
@@ -387,13 +418,6 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
     val store = look.store
     val content = look.content
     var note by remember { mutableStateOf("") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            note = if (importFont(context, uri)) "" else content.text("fontError")
-            TimerWidget.updateAll(context)
-            onChange()
-        }
-    }
     val current = content.custom(store.customId)
     Column(
         Modifier.safeDrawingPadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -442,16 +466,27 @@ private fun Settings(look: Look, firstRun: Boolean, onClose: () -> Unit, onChang
             store.setMinutes(current, minutes)
             onChange()
         }
-        Squishy(look, content.text("font"), look.surface, look.ink, 17) { picker.launch(arrayOf("*/*")) }
-        Label(
-            look, content.text("fontReset"), 15,
-            Modifier.clickable {
-                Theme.userFont(context).delete()
-                TimerWidget.updateAll(context)
-                onChange()
-            }.padding(6.dp),
-            look.inkSoft,
-        )
+        if (current.id == "other") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                for (step in listOf(-10,-1,1,10)) {
+                    Label(look, if(step>0) "+$step" else step.toString(), 20, Modifier.clickable {
+                        store.setMinutes(current,(store.minutes(current)+step).coerceIn(1,1440))
+                        onChange()
+                    }.padding(14.dp))
+                }
+            }
+        }
+        Squishy(look,content.text("alerts") + if(store.alerts) " ✓" else " ○",look.surface,look.ink,16) {
+            store.alerts = !store.alerts
+            if (store.alerts && android.os.Build.VERSION.SDK_INT >= 33)
+                (context as? Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),1)
+            onChange()
+        }
+        Squishy(look,content.text("pin"),look.surface,look.ink,16) {
+            val manager = android.appwidget.AppWidgetManager.getInstance(context)
+            if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(
+                android.content.ComponentName(context,TimerWidget::class.java),null,null)) note = content.text("pinHelp")
+        }
         if (note.isNotEmpty()) Label(look, note, 17, color = look.accent)
         Squishy(look, content.text("close"), look.accent, look.onAccent, 20, onClose)
     }

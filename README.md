@@ -11,4 +11,4 @@
 
 אחר כך מוסיפים את הווידג'ט למסך הבית.
 
-מפת הקוד: [docs/plan.md](docs/plan.md). הגופן Rubik ברישיון OFL.
+מפת הקוד: [docs/plan.md](docs/plan.md). הגופן Open Sans ברישיון OFL.

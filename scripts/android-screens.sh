@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Runs on the CI emulator: install, open every screen, screenshot it, fail on a crash.
 set -euo pipefail
+trap 'echo "Failure on line $LINENO"; adb logcat -d -b crash > screens/crash.txt || true' ERR
+adb wait-for-device
 mkdir -p screens
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant app.admatai android.permission.POST_NOTIFICATIONS || true
@@ -21,7 +23,7 @@ sleep 3
 adb shell am force-stop app.admatai
 adb shell am start -W -n app.admatai/.MainActivity --es demo home
 sleep 6
-adb shell input tap 540 1644   # "finished meat"
+adb shell input tap 540 1970   # "finished meat"
 sleep 4
 adb shell input tap 540 1830   # "can I yet?"
 sleep 2
@@ -33,11 +35,11 @@ adb pull /sdcard/app.mp4 screens/android-app.mp4 || true
 
 # The widget on the real home screen: pin it, tap it, watch it count.
 tap() { # tap the first element whose text matches the pattern
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null || adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
   local xy
   xy=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -iE "text=\"($1)" | head -1 |
     sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
-    awk '{ print int(($1+$3)/2), int(($2+$4)/2) }')
+    awk '{ print int(($1+$3)/2), int(($2+$4)/2) }' || true)
   [ -n "$xy" ] && adb shell input tap $xy
 }
 adb shell am force-stop app.admatai
@@ -50,10 +52,10 @@ if tap "add automatically|add to home|add$"; then
   adb exec-out screencap -p > screens/android-widget-idle.png
   adb shell dumpsys appwidget | grep -A3 "app.admatai" > screens/widget.txt || true
   # A widget tap is a root click: find the widget by its bounds in the launcher and tap its center.
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null || adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
   xy=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'resource-id="app.admatai:id/scene"' | head -1 |
     sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
-    awk '{ print int(($1+$3)/2), int(($2+$4)/2) }')
+    awk '{ print int(($1+$3)/2), int(($2+$4)/2) }' || true)
   if [ -n "$xy" ]; then
     adb shell input tap $xy
     sleep 1.5

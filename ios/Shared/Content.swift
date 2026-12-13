@@ -34,7 +34,8 @@ struct Content {
         switch minutes {
         case 60: return text("hour")
         case 180: return text("hours3")
-        default: return text("hours6")
+        case 360: return text("hours6")
+        default: return String(minutes) + " " + text("minutes")
         }
     }
 

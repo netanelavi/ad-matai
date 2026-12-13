@@ -8,7 +8,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@null"
-        android:scaleType="fitCenter" />
+        android:scaleType="fitXY" />
     <Chronometer
         android:id="@+id/chrono"
         android:layout_width="wrap_content"
@@ -18,6 +18,9 @@
         android:shadowColor="@android:color/black"
         android:shadowRadius="6"
         android:textColor="@android:color/white"
-        android:textSize="28sp"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="16sp"
+        android:autoSizeMaxTextSize="30sp"
+        android:textSize="24sp"
         android:visibility="gone" />
 </FrameLayout>

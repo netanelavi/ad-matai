@@ -83,6 +83,7 @@ enum TimerControl {
         var state = TimerState.load()
         let content = Content.shared
         guard let custom = content.custom(state.customId) else { return }
+        guard state.phase() != .running else { return }
         state.start = Date()
         state.end = state.start.addingTimeInterval(Double(TimerState.minutes(custom)) * 60)
         state.startLine = content.line("start", custom.id, previous: state.startLine)
@@ -111,7 +112,9 @@ enum TimerControl {
             .add(UNNotificationRequest(identifier: "start", content: banner, trigger: nil))
     }
 
-    private static func scheduleAlert(_ state: TimerState) async {
+    static func scheduleAlert(_ state: TimerState) async {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [doneId])
+        guard Shared.defaults.object(forKey: "alerts") as? Bool != false else { return }
         let wait = state.end.timeIntervalSinceNow
         guard wait > 0 else { return }
         let alert = UNMutableNotificationContent()

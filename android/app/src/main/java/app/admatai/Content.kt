@@ -20,7 +20,8 @@ class Content private constructor(
     fun durationLabel(minutes: Int): String = when (minutes) {
         60 -> text("hour")
         180 -> text("hours3")
-        else -> text("hours6")
+        360 -> text("hours6")
+        else -> "$minutes " + text("minutes")
     }
 
     /** Which list of lines fits this point of the wait. */

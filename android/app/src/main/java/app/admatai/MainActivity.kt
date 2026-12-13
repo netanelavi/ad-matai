@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         val store = Store(this)
         val now = System.currentTimeMillis()
         val hour = 60 * 60_000L
-        if (demo == "pin") {
+        if (demo == "pin" && AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported) {
             AppWidgetManager.getInstance(this)
                 .requestPinAppWidget(ComponentName(this, TimerWidget::class.java), null, null)
         }

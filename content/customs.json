@@ -3,6 +3,7 @@
   "customs": [
     { "id": "dutch", "name": "הולנדי", "minutes": 60 },
     { "id": "ashkenazi", "name": "אשכנזי", "minutes": 180 },
-    { "id": "sephardi", "name": "ספרדי", "minutes": 360 }
+    { "id": "sephardi", "name": "ספרדי", "minutes": 360 },
+    { "id": "other", "name": "אחר", "minutes": 90 }
   ]
 }

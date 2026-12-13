@@ -24,6 +24,10 @@ class Store(context: Context) {
         get() = prefs.getString("custom", null)
         set(value) = prefs.edit().putString("custom", value).apply()
 
+    var alerts: Boolean
+        get() = prefs.getBoolean("alerts", true)
+        set(value) = prefs.edit().putBoolean("alerts", value).apply()
+
     var start: Long
         get() = prefs.getLong("start", 0)
         set(value) = prefs.edit().putLong("start", value).apply()
@@ -71,6 +75,7 @@ object Timer {
         val store = Store(context)
         val content = Content.get(context)
         val custom = content.custom(store.customId) ?: return
+        if (store.phase() == Phase.RUNNING) return
         val now = System.currentTimeMillis()
         store.start = now
         store.end = now + store.minutes(custom) * 60_000L
@@ -104,7 +109,8 @@ object Timer {
     fun finish(context: Context) {
         notifications(context).cancel(ID_RUNNING)
         val store = Store(context)
-        if (store.start == 0L) return
+        if (store.phase() == Phase.RUNNING || store.start == 0L) return
+        if (!store.alerts) { TimerWidget.updateAll(context); return }
         val content = Content.get(context)
         channels(context)
         notifications(context).notify(

@@ -1,28 +1,29 @@
 {
   "id": "tablecloth",
   "colors": {
-    "meat": "#E3253B",
+    "meat": "#ED3823",
     "meatDeep": "#9E0F2B",
-    "dairy": "#1F66F0",
+    "dairy": "#1542EA",
     "dairyDeep": "#0C3A9E",
-    "background": "#160A33",
-    "surface": "#2C1761",
+    "background": "#210D49",
+    "surface": "#432469",
     "ink": "#FFFFFF",
-    "inkSoft": "#C9BCEB",
-    "accent": "#D8FF3E",
-    "onAccent": "#160A33"
+    "inkSoft": "#E3E6FF",
+    "accent": "#FFDF47",
+    "onAccent": "#160A33",
+    "foam": "#56FAFF"
   },
   "checker": {
-    "size": 22,
-    "stripeAlpha": 0.2
+    "size": 36,
+    "stripeAlpha": 0.115
   },
   "wave": {
-    "amplitude": 9,
-    "length": 150,
-    "seconds": 2.4
+    "amplitude": 13,
+    "length": 270,
+    "seconds": 3.8
   },
   "corner": 30,
-  "font": "Rubik.ttf",
+  "font": "OpenSans.ttf",
   "mascots": {
     "dutch": {
       "emoji": "🌷"
