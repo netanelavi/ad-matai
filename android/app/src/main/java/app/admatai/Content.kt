@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 data class Custom(val id: String, val name: String, val minutes: Int)
 
-/** All wording and waiting times, read from content/*.json. */
+/** All wording and waiting times, read from the JSON files in content/. */
 class Content private constructor(
     val customs: List<Custom>,
     val durations: List<Int>,

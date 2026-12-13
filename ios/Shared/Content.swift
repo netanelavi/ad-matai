@@ -6,7 +6,7 @@ struct Custom: Decodable, Identifiable {
     let minutes: Int
 }
 
-/// All wording and waiting times, read from content/*.json.
+/// All wording and waiting times, read from the JSON files in content/.
 struct Content {
     let customs: [Custom]
     let durations: [Int]
