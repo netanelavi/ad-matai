@@ -50,7 +50,9 @@ adb shell am force-stop app.admatai
 adb shell am start -W -n app.admatai/.MainActivity --es demo pin
 sleep 5
 adb exec-out screencap -p > screens/android-widget-add.png
-if tap "add automatically|add to home|add$"; then
+# uiautomator needs an idle screen and the app behind the dialog never is; fall back to the
+# button's place on the pixel_6 profile.
+if tap "add automatically|add to home|add$" || adb shell input tap 805 2190; then
   adb shell input keyevent KEYCODE_HOME
   sleep 6
   adb exec-out screencap -p > screens/android-widget-idle.png
