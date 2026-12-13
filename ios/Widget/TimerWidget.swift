@@ -64,35 +64,57 @@ struct TimerWidgetView: View {
             if family == .accessoryRectangular {
                 lockScreen.containerBackground(.clear, for: .widget)
             } else {
-                home.containerBackground(for: .widget) { Liquid(fraction: fraction, shift: fraction * 7) }
+                home.containerBackground(for: .widget) { theme.background }
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
     }
 
-    @ViewBuilder private var home: some View {
-        VStack(spacing: 4) {
-            switch phase {
-            case .idle: idle
-            case .running:
-                FoodArt(milk: false).frame(height: 35)
-                countdown.font(theme.face(family == .systemSmall ? 25 : 40))
-                label(content.text("until") + " " + entry.state.end.clock, 13)
-                label(entry.line, 11)
-            case .released:
-                idle
+    private var home: some View {
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height)
+            ZStack {
+                Liquid(fraction: fraction, shift: fraction*7)
+                    .clipShape(Circle())
+                    .overlay(Circle().fill(RadialGradient(
+                        colors:[theme.background.opacity(0.02),theme.background.opacity(0.27),theme.ink.opacity(0.43),theme.ink.opacity(0.08)],
+                        center:.center,startRadius:d*0.35,endRadius:d*0.5)))
+                    .overlay(Circle().strokeBorder(LinearGradient(
+                        colors:[theme.ink,theme.ink.opacity(0.42),theme.ink,theme.foam,theme.ink],
+                        startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:d*0.023))
+                    .overlay(Circle().inset(by:d*0.046).stroke(theme.ink.opacity(0.5),lineWidth:1))
+                    .overlay(Circle().inset(by:d*0.07).trim(from:0.58,to:0.69)
+                        .stroke(theme.ink,style:StrokeStyle(lineWidth:d*0.024,lineCap:.round)))
+                    .id(entry.date)
+                    .transition(.opacity)
+                if phase == .running {
+                    VStack(spacing:d*0.018) {
+                        FoodArt(milk:false).frame(height:d*0.29)
+                        countdown.font(theme.face(d*0.16)).lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(width:d*0.77,height:d*0.21)
+                            .background(theme.background.opacity(0.38),in:Capsule())
+                            .contentTransition(.numericText(countsDown:true))
+                        label(content.text("until")+" "+entry.state.end.clock,d*0.08)
+                        label(entry.line,d*0.068).frame(width:d*0.61).id(entry.line).transition(.push(from:.bottom))
+                    }.offset(y:-d*0.035)
+                } else {
+                    idle.frame(width:d*0.78,height:d*0.80)
+                }
             }
+            .frame(width:d,height:d)
+            .position(x:geo.size.width/2,y:geo.size.height/2)
+            .animation(.easeInOut(duration:0.8),value:entry.date)
         }
         .foregroundStyle(theme.ink)
-        .shadow(color: theme.background, radius: 3, y: 2)
+        .shadow(color:theme.background.opacity(0.52),radius:2,y:2)
     }
 
     @ViewBuilder private var idle: some View {
         if content.custom(entry.state.customId) == nil {
-            ForEach(content.customs) { custom in
-                Button(intent: PickCustomIntent(custom.id)) { pill(custom.name, 11) }
+            VStack(spacing:2) { ForEach(content.customs) { custom in
+                Button(intent: PickCustomIntent(custom.id)) { pill(custom.name, 10) }
                     .buttonStyle(.plain)
-            }
+            } }
         } else {
             if Shared.isShared {
                 Button(intent: StartLiveTimerIntent()) { startFace }.buttonStyle(.plain)
@@ -103,10 +125,10 @@ struct TimerWidgetView: View {
     }
 
     private var startFace: some View {
-        VStack(spacing: 3) {
-            FoodArt(milk: phase == .released).frame(height: 62)
+        VStack(spacing: 2) {
+            FoodArt(milk: phase == .released).frame(height: phase == .released ? 51 : 72)
             if phase == .released { label(content.text("releasedTitle"), 15) }
-            pill(content.text("start"), 16)
+            pill(content.text("start"), 14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -154,6 +176,7 @@ struct TimerWidget: Widget {
         StaticConfiguration(kind: "timer", provider: Provider()) { TimerWidgetView(entry: $0) }
             .configurationDisplayName(Content.shared.text("appName"))
             .description(Content.shared.text("start"))
+            .contentMarginsDisabled()
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
 }

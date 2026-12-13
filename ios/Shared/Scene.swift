@@ -49,12 +49,12 @@ struct Wave: Shape {
     private let theme = Theme.shared
 
     func path(in rect: CGRect) -> Path {
-        let amplitude = fraction >= 1 ? 0 : theme.wave.amplitude
+        let amplitude = min(theme.wave.amplitude, rect.height*fraction*0.53, rect.height*(1-fraction)*0.53)
         let level = fraction >= 1 ? 0 : rect.height * (1 - fraction)
         var path = Path()
         func y(_ x: Double) -> Double {
             let a = (x / theme.wave.length + shift) * 2 * Double.pi
-            var height = level + amplitude * (sin(a) + 0.45 * sin(2*a - 6*Double.pi*shift))
+            var height = level + amplitude * (sin(a) + 0.22 * sin(2*a - 6*Double.pi*shift))
             guard fraction < 1 else { return height }
             func pulse(_ center: Double, _ elapsed: Double, _ strength: Double) -> Double {
                 if elapsed > 2 || elapsed < 0 { return 0 }
@@ -93,17 +93,29 @@ struct Liquid: View {
         ZStack {
             Cloth(base: theme.meat)
             if fraction > 0 {
-                Cloth(base: theme.dairy).clipShape(Wave(fraction: fraction, shift: shift, closed: true, impact: impact, age: age))
+                Wave(fraction: fraction, shift: 1-shift, closed: true)
+                    .fill(theme.foam.opacity(0.38))
+                Cloth(base: theme.dairy)
+                    .overlay(LinearGradient(colors:[theme.foam.opacity(0.54),theme.dairy.opacity(0.37)],
+                                            startPoint:UnitPoint(x:0.5,y:1-fraction), endPoint:.bottom))
+                    .clipShape(Wave(fraction: fraction, shift: shift, closed: true, impact: impact, age: age))
                 if fraction < 1 {
-                    let rim = Wave(fraction: fraction, shift: shift, closed: false, impact: impact, age: age)
-                    rim.stroke(theme.foam.opacity(0.55), lineWidth: 11)
-                    rim.stroke(theme.ink, lineWidth: 3)
                     Canvas { ctx, size in
                         for i in 0..<7 {
+                            let rise = (shift + Double(i)*0.143).truncatingRemainder(dividingBy: 1)
+                            let bx = size.width * (0.09+Double(i)*0.135+0.02*sin(rise*6.28))
+                            let by = size.height * (1-rise*fraction)
+                            let radius = Double(3+i%3*2)
+                            if by < size.height-1 && by > size.height*(1-fraction)+17 {
+                                let bubble = CGRect(x:bx-radius,y:by-radius,width:2*radius,height:2*radius)
+                                ctx.stroke(Path(ellipseIn:bubble),with:.color(theme.ink.opacity(0.6)))
+                                ctx.fill(Path(ellipseIn:CGRect(x:bx-radius*0.55,y:by-radius*0.55,width:radius*0.4,height:radius*0.4)),with:.color(theme.ink))
+                            }
                             let p = (shift + Double(i)/7).truncatingRemainder(dividingBy: 1)
                             let x = (Double(i)+0.5)*size.width/7
                             let a = (x / theme.wave.length + shift)*2*Double.pi
-                            let level = size.height*(1-fraction) + theme.wave.amplitude*(sin(a)+0.45*sin(2*a-6*Double.pi*shift))
+                            let height = min(theme.wave.amplitude, size.height*fraction*0.53, size.height*(1-fraction)*0.53)
+                            let level = size.height*(1-fraction) + height*(sin(a)+0.22*sin(2*a-6*Double.pi*shift))
                             if p < 0.8 {
                                 let y = level*p*p/0.64
                                 ctx.fill(Path(ellipseIn: CGRect(x: x-3,y: y-6,width: 6,height: 12)),with: .color(theme.ink.opacity(0.68)))

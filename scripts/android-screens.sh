@@ -66,6 +66,15 @@ if tap "add automatically|add to home|add$"; then
     adb exec-out screencap -p > screens/android-widget-popup.png
     sleep 6
     adb exec-out screencap -p > screens/android-widget-running.png
+    adb shell am start -W -n app.admatai/.MainActivity --es demo running
+    sleep 2
+    adb shell input keyevent KEYCODE_HOME
+    sleep 2
+    adb exec-out screencap -p > screens/android-widget-water.png
+    sleep 0.93
+    adb exec-out screencap -p > screens/android-widget-wave.png
+    adb shell screenrecord --size 720x1560 --time-limit 6 /sdcard/widget.mp4 || true
+    adb pull /sdcard/widget.mp4 screens/widget.mp4 || true
     adb shell cmd statusbar expand-notifications
     sleep 2
     adb exec-out screencap -p > screens/android-notification.png

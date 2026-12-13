@@ -3,24 +3,50 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
+    <ViewFlipper android:layout_width="match_parent" android:layout_height="match_parent"
+        android:autoStart="true" android:flipInterval="240" android:animateFirstView="false"
+        android:inAnimation="@anim/tide" android:outAnimation="@anim/linger">
+        <ImageView android:id="@+id/sea0" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea1" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea2" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea3" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea4" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea5" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea6" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea7" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea8" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea9" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea10" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/sea11" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="fitCenter" />
+    </ViewFlipper>
     <ImageView
         android:id="@+id/scene"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@null"
-        android:scaleType="fitXY" />
+        android:scaleType="fitCenter" />
     <Chronometer
         android:id="@+id/chrono"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
+        android:gravity="center"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:fontFamily="sans-serif-black"
         android:shadowColor="@android:color/black"
         android:shadowRadius="6"
         android:textColor="@android:color/white"
-        android:autoSizeTextType="uniform"
-        android:autoSizeMinTextSize="16sp"
-        android:autoSizeMaxTextSize="30sp"
         android:textSize="24sp"
         android:visibility="gone" />
 </FrameLayout>

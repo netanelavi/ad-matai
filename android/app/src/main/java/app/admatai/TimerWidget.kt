@@ -15,9 +15,12 @@ import android.view.View
 import android.widget.RemoteViews
 import kotlin.math.PI
 import kotlin.math.sin
-import kotlin.math.exp
+import android.graphics.RadialGradient
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.BitmapFactory
 import kotlin.math.abs
-import kotlin.math.cos
+import kotlin.math.sqrt
 
 /** The tablecloth-and-liquid drawing, shared by the app and the widget bitmap. */
 object Scene {
@@ -50,15 +53,18 @@ object Scene {
         val cell = theme.checkerSize * scale
         cloth(canvas, w, h, theme.meat, theme, cell)
         if (fraction <= 0f) return
-        val amplitude = if (fraction >= 1f) 0f else theme.waveAmplitude * scale
+        val amplitude = minOf(theme.waveAmplitude * scale, h * fraction * .53f, h * (1-fraction) * .53f)
         val length = theme.waveLength * scale
         val level = if (fraction >= 1f) 0f else h * (1f - fraction)
         val surface = Path()
         fun height(x: Float): Float {
             val angle = (x / length + shift) * 2 * PI
-            val index = (x / w * 96).toInt().coerceIn(0, 96)
-            return level + amplitude * (sin(angle) + 0.45 * sin(2 * angle - 6 * PI * shift)).toFloat() +
-                (ripple?.get(index) ?: 0f)
+            val sample = (x / w * 96).coerceIn(0f,95.999f)
+            val index = sample.toInt()
+            val displacement = if (ripple == null) 0f else
+                ripple[index] + (sample-index)*(ripple[index+1]-ripple[index])
+            return level + amplitude * (sin(angle) + 0.22 * sin(2 * angle - 6 * PI * shift)).toFloat() +
+                displacement
         }
         var x = 0f
         surface.moveTo(0f, height(0f))
@@ -71,20 +77,28 @@ object Scene {
             lineTo(0f, h)
             close()
         }
+        // The far side of the water runs out of phase with the foreground swell.
+        val back = Path()
+        back.moveTo(0f,h)
+        for (ix in 0..100) {
+            val sx = ix*w/100
+            val sy = level + amplitude*(.68f*sin(2*PI*(sx/length-shift)).toFloat()-.50f)
+            back.lineTo(sx,sy)
+        }
+        back.lineTo(w,h)
+        back.close()
+        paint.color = theme.foam
+        paint.alpha = 95
+        canvas.drawPath(back,paint)
         canvas.save()
         canvas.clipPath(body)
         cloth(canvas, w, h, theme.dairy, theme, cell)
+        val tint = Paint(Paint.ANTI_ALIAS_FLAG)
+        tint.shader = LinearGradient(0f,level-amplitude,0f,level+maxOf(h*.40f,1f),
+            theme.foam,theme.dairy,Shader.TileMode.CLAMP)
+        tint.alpha = 126
+        canvas.drawRect(0f,0f,w,h,tint)
         canvas.restore()
-        if (fraction < 1f) {
-            paint.style = Paint.Style.STROKE
-            paint.color = theme.foam
-            paint.alpha = 135
-            paint.strokeWidth = 12f * scale
-            canvas.drawPath(surface, paint)
-            paint.strokeWidth = 3f * scale
-            paint.color = theme.ink
-            canvas.drawPath(surface, paint)
-        }
         paint.style = Paint.Style.FILL
         paint.color = theme.ink
         if (fraction < 1f) {
@@ -107,11 +121,18 @@ object Scene {
                 }
             }
         }
-        paint.alpha = 110
+        paint.alpha = 115
         for (i in 0..5) {
             val rise = (shift + i * 0.17f) % 1f
             val y = h - rise * (h - level)
-            canvas.drawCircle(w * (0.12f + 0.15f * i), y, (3f + i % 3 * 2f) * scale, paint)
+            val bx = w * (.11f + .15f*i + .023f*sin(shift*2*PI+i).toFloat())
+            val radius = (3f+i%3*2f)*scale
+            if (y < height(bx)+radius) continue
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = scale
+            canvas.drawCircle(bx,y,radius,paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(bx-radius*.32f,y-radius*.35f,radius*.22f,paint)
         }
         paint.alpha = 255
     }
@@ -126,7 +147,7 @@ class TimerWidget : AppWidgetProvider() {
         render(context, manager, id)
 
     companion object {
-        private const val MAX_PX = 560
+        private val frames = intArrayOf(R.id.sea0, R.id.sea1, R.id.sea2, R.id.sea3, R.id.sea4, R.id.sea5, R.id.sea6, R.id.sea7, R.id.sea8, R.id.sea9, R.id.sea10, R.id.sea11)
 
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -141,11 +162,42 @@ class TimerWidget : AppWidgetProvider() {
             val density = context.resources.displayMetrics.density
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150).coerceAtLeast(110)
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150).coerceAtLeast(110)
-            val shrink = minOf(1f, MAX_PX / (maxOf(width, height) * density))
-            val unit = density * shrink
-
             val views = RemoteViews(context.packageName, R.layout.widget)
-            views.setImageViewBitmap(R.id.scene, draw(context, store, phase, width * unit, height * unit, unit))
+            val edge = minOf(width,height)
+            // Only the water is repeated. Keep text, artwork and the live clock above it.
+            val screen = context.resources.displayMetrics
+            val limit = sqrt(screen.widthPixels.toDouble()*screen.heightPixels*.72 / frames.size).toInt()
+            val dim = minOf(288, limit, (edge*density).toInt())
+            val progress = when (phase) {
+                Phase.IDLE -> 0f
+                Phase.RUNNING -> store.fraction().coerceIn(.075f,.945f)
+                Phase.RELEASED -> 1f
+            }
+            val theme = Theme.get(context)
+            for ((n,viewId) in frames.withIndex()) {
+                val image = Bitmap.createBitmap(dim,dim,Bitmap.Config.ARGB_8888)
+                val layer = Canvas(image)
+                val d = dim.toFloat()
+                layer.clipPath(Path().apply { addCircle(d/2,d/2,d*.481f,Path.Direction.CW) })
+                val t = n.toFloat()/frames.size
+                Scene.liquid(layer,d,d,progress,t,theme,d/184)
+                val pearl = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.ink }
+                for (j in 0..6) {
+                    val u = (t+j*.143f)%1
+                    val x = d*((if(j%2==0) .16f else .84f)+.032f*sin(2*PI*u+j).toFloat())
+                    val y = d*(.87f-.74f*u)
+                    val r = d*(.013f+.006f*(j%3))
+                    pearl.style = Paint.Style.STROKE
+                    pearl.strokeWidth=d*.005f
+                    pearl.alpha = (180*sin(PI*u)).toInt()
+                    layer.drawCircle(x,y,r,pearl)
+                    pearl.style=Paint.Style.FILL
+                    layer.drawCircle(x-r*.28f,y-r*.4f,r*.27f,pearl)
+                }
+                views.setImageViewBitmap(viewId,image)
+            }
+            views.setImageViewBitmap(R.id.scene, glass(context,store,phase,minOf(492,(edge*density).toInt())))
+            views.setTextViewTextSize(R.id.chrono,android.util.TypedValue.COMPLEX_UNIT_DIP,edge*.155f)
             if (phase == Phase.RUNNING) {
                 val base = SystemClock.elapsedRealtime() + (store.end - System.currentTimeMillis())
                 views.setViewVisibility(R.id.chrono, View.VISIBLE)
@@ -163,65 +215,65 @@ class TimerWidget : AppWidgetProvider() {
             manager.updateAppWidget(id, views)
         }
 
-        private fun draw(context: Context, store: Store, phase: Phase, w: Float, h: Float, unit: Float): Bitmap {
+        private fun glass(context: Context, store: Store, phase: Phase, size: Int): Bitmap {
             val theme = Theme.get(context)
             val content = Content.get(context)
-            val bitmap = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            val round = theme.corner * unit
-            canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, w, h), round, round, Path.Direction.CW) })
-
-            val fraction = when (phase) {
-                Phase.IDLE -> 0f
-                Phase.RUNNING -> store.fraction().coerceAtLeast(0.06f)
-                Phase.RELEASED -> 1f
-            }
-            Scene.liquid(canvas, w, h, fraction, fraction * 7f % 1f, theme, unit * 0.7f)
-
+            val b = Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(b)
+            canvas.scale(size/200f,size/200f)
+            fun alpha(color: Int, a: Int) = (color and 0xffffff) or (a shl 24)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            p.shader = RadialGradient(100f,100f,98f,
+                intArrayOf(alpha(theme.background,5),alpha(theme.background,12),alpha(theme.background,80),
+                    alpha(theme.ink,120),alpha(theme.ink,20)),
+                floatArrayOf(0f,.72f,.89f,.966f,1f),Shader.TileMode.CLAMP)
+            canvas.drawCircle(100f,100f,98f,p)
+            p.style=Paint.Style.STROKE
+            p.strokeWidth=5f
+            p.shader=LinearGradient(30f,12f,162f,181f,intArrayOf(theme.ink,alpha(theme.ink,105),
+                theme.ink,theme.foam,theme.ink),null,Shader.TileMode.CLAMP)
+            canvas.drawCircle(100f,100f,96f,p)
+            p.shader=null
+            p.color=theme.ink
+            p.strokeCap=Paint.Cap.ROUND
+            p.strokeWidth=1f
+            p.alpha=155
+            canvas.drawCircle(100f,100f,90f,p)
+            p.alpha=245
+            p.strokeWidth=4.5f
+            canvas.drawArc(14f,14f,186f,186f,210f,37f,false,p)
+            p.strokeWidth=2.5f
+            canvas.drawArc(13f,13f,187f,187f,31f,27f,false,p)
+            p.style=Paint.Style.FILL
+            p.alpha=255
+            val running = phase == Phase.RUNNING
             val art = if (phase == Phase.RELEASED) "milk" else "schnitzel"
-            val sprite = context.assets.open("tablecloth/$art.png").use { android.graphics.BitmapFactory.decodeStream(it) }
-            val side = minOf(h * (if (phase == Phase.RUNNING) .31f else .48f), w * .65f)
-            val top = h * (if (phase == Phase.RUNNING) .045f else .07f)
-            canvas.drawBitmap(sprite, null, RectF((w-side)/2, top, (w+side)/2, top+side), Paint(Paint.FILTER_BITMAP_FLAG))
-            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = theme.typeface(context)
-                textAlign = Paint.Align.CENTER
-                color = theme.ink
-                setShadowLayer(4f * unit, 0f, 2f * unit, theme.background)
+            val sprite = context.assets.open("tablecloth/$art.png").use { BitmapFactory.decodeStream(it) }
+            val rect = if (running) RectF(69f,17f,131f,79f) else RectF(47f,16f,153f,122f)
+            canvas.drawBitmap(sprite,null,rect,p)
+            p.typeface=theme.typeface(context)
+            p.textAlign=Paint.Align.CENTER
+            fun caption(s:String, cy:Float, maxWidth:Float, font:Float) {
+                p.textSize=font
+                val measured=p.measureText(s)
+                if(measured>maxWidth) p.textSize*=maxWidth/measured
+                canvas.drawText(s,100f,cy-(p.ascent()+p.descent())/2,p)
             }
-            fun write(value: String, y: Float, size: Float) {
-                text.textSize = size * unit
-                val max = w - 16f * unit
-                val measured = text.measureText(value)
-                if (measured > max) text.textSize *= max / measured
-                canvas.drawText(value, w / 2, y, text)
+            if (running) {
+                p.color=theme.background
+                p.alpha=108
+                canvas.drawRoundRect(RectF(23f,80f,177f,120f),20f,20f,p)
+                p.color=theme.ink
+                p.setShadowLayer(4f,0f,2f,theme.background)
+                caption(content.text("until")+" "+Timer.clock(store.end),136f,135f,16f)
+                caption(content.line(content.stage(store.fraction()),store.customId),157f,110f,12f)
+            } else {
+                p.color=theme.accent
+                canvas.drawRoundRect(RectF(34f,124f,166f,160f),18f,18f,p)
+                p.color=theme.onAccent
+                caption(content.text("start"),142f,118f,19f)
             }
-
-            when (phase) {
-                Phase.IDLE -> {
-                    val pillHeight = minOf(h*.30f, 55f*unit)
-                    val pill = RectF(10f * unit, h*.735f-pillHeight/2, w - 10f * unit, h*.735f+pillHeight/2)
-                    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.accent }
-                    canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, fill)
-                    text.clearShadowLayer()
-                    text.color = theme.onAccent
-                    write(content.text("start"), pill.centerY() + 6f * unit, 17f)
-                }
-                Phase.RUNNING -> {
-                    val endLabel = content.text("until") + " " + Timer.clock(store.end)
-                    val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.background; alpha = 135 }
-                    val footer = RectF(7*unit,h*.625f,w-7*unit,h*.89f)
-                    canvas.drawRoundRect(footer,14*unit,14*unit,shade)
-                    write(endLabel, h * (if (h > 150*unit) .73f else .80f), 14f)
-                    val line = content.line(content.stage(store.fraction()), store.customId)
-                    if (h > 150*unit) write(line, h * .845f, 12f)
-                }
-                Phase.RELEASED -> {
-                    write(content.text("releasedTitle"), h * 0.71f, 24f)
-                    write(content.text("start"), h * 0.89f, 13f)
-                }
-            }
-            return bitmap
+            return b
         }
     }
 }
